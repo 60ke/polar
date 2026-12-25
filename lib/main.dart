@@ -457,7 +457,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     thinking = true;
     refresh();
     try {
-      final direct = q.startsWith('curl ') || RegExp('^https?://').hasMatch(q);
+      final direct = isCurlCommand(q) || RegExp('^https?://').hasMatch(q);
       final snapshot = snapshotNow();
       final J original = jsonDecode(snapshot);
       final records = traffic.map(snapshotCopy).toList();

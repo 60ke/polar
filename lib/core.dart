@@ -57,15 +57,37 @@ J req(
   'headers': headers ?? <String, String>{},
   'body': body,
 };
+bool isCurlCommand(String text) =>
+    RegExp(r'^\s*curl(?:\.exe)?(?:\s|$)', caseSensitive: false).hasMatch(text);
+
 J curl(String raw) {
-  final s = raw.replaceAll(RegExp(r'\\\r?\n'), ' ').trim();
+  // Rich text can escape continuation slashes, indentation and URL punctuation.
+  final rich = RegExp(
+    r'\\+[ \t]*\r?\n[ \t]*&#(?:x20|32);',
+    caseSensitive: false,
+  ).hasMatch(raw);
+  final s =
+      (rich
+              ? raw.replaceAll(
+                  RegExp(
+                    r'\\+[ \t]*\r?\n(?:[ \t]*&#(?:x20|32);)+',
+                    caseSensitive: false,
+                  ),
+                  ' ',
+                )
+              : raw)
+          .replaceAll(RegExp(r'\\\r?\n'), ' ')
+          .trim();
   if (RegExp('^https?://|^\\{\\{').hasMatch(s)) return req(s);
   final tokens = <String>[];
-  var q = '', t = '';
+  var q = '';
+  final t = StringBuffer();
+  bool started = false;
   bool esc = false;
   for (final c in s.split('')) {
+    if (c.trim().isNotEmpty) started = true;
     if (esc) {
-      t += c;
+      t.write(c);
       esc = false;
     } else if (c == '\\' && q != "'") {
       esc = true;
@@ -73,22 +95,24 @@ J curl(String raw) {
       if (c == q) {
         q = '';
       } else {
-        t += c;
+        t.write(c);
       }
     } else if (c == "'" || c == '"') {
       q = c;
     } else if (c.trim().isEmpty) {
-      if (t.isNotEmpty) tokens.add(t);
-      t = '';
+      if (started) tokens.add(t.toString());
+      t.clear();
+      started = false;
     } else {
-      t += c;
+      t.write(c);
     }
   }
-  if (t != '') tokens.add(t);
-  if (q != '' || tokens.isEmpty || tokens.first != 'curl')
+  if (started) tokens.add(t.toString());
+  if (esc || q != '' || tokens.isEmpty || !isCurlCommand(tokens.first))
     throw FormatException('请输入完整 cURL 或 URL');
   var url = '', method = '', body = '';
   final h = <String, String>{};
+  final cookies = <String>[];
   final fields = <J>[];
   String? mode;
   for (int i = 1; i < tokens.length; i++) {
@@ -106,7 +130,33 @@ J curl(String raw) {
       final a = next();
       int at = a.indexOf(':');
       if (at <= 0) throw FormatException('请求头格式错误');
-      h[a.substring(0, at)] = a.substring(at + 1).trim();
+      final name = a.substring(0, at).trim();
+      var value = a.substring(at + 1).trim();
+      if (rich && ['origin', 'referer'].contains(name.toLowerCase()))
+        value = value.replaceFirst(r'\://', '://');
+      if (rich && name.toLowerCase() == 'accept')
+        value = value.replaceAll(r'\*', '*');
+      if (name.toLowerCase() == 'cookie') {
+        if (value.isNotEmpty) cookies.add(value);
+      } else {
+        h[name] = value;
+      }
+    } else if (v.startsWith('-b') ||
+        v == '--cookie' ||
+        v.startsWith('--cookie=')) {
+      final value =
+          (v == '-b' || v == '--cookie'
+                  ? next()
+                  : v.startsWith('-b')
+                  ? v.substring(2)
+                  : v.substring('--cookie='.length))
+              .trim();
+      if (value.isEmpty) continue;
+      if (!value.contains('='))
+        throw const FormatException('不读取 Cookie 文件，请改用 -b "名称=值"');
+      if (value.contains(RegExp(r'[\r\n]')))
+        throw const FormatException('Cookie 不能包含换行');
+      cookies.add(value);
     } else if (['--form', '-F', '--form-string'].contains(v)) {
       if (mode != null && mode != 'form-data')
         throw FormatException('不能混用不同请求体');
@@ -145,8 +195,8 @@ J curl(String raw) {
         mode = 'raw';
       }
       if (v == '--json') h['Content-Type'] = 'application/json';
-    } else if (v == '--url') {
-      url = next();
+    } else if (v == '--url' || v.startsWith('--url=')) {
+      url = v == '--url' ? next() : v.substring(6);
     } else if ([
       '-s',
       '-L',
@@ -161,6 +211,8 @@ J curl(String raw) {
       url = v;
     }
   }
+  if (cookies.isNotEmpty) h['Cookie'] = cookies.join('; ');
+  url = url.replaceFirst(r'\://', '://');
   if (url.isEmpty) throw FormatException('缺少 URL');
   if (method.isNotEmpty && !verbs.contains(method))
     throw FormatException('不支持该请求方法');
@@ -273,7 +325,7 @@ Future<J> send(
 }
 
 Future<List<J>> plan(String prompt, J config, String key, J current) async {
-  if (prompt.startsWith('curl ') || RegExp('^https?://').hasMatch(prompt))
+  if (isCurlCommand(prompt) || RegExp('^https?://').hasMatch(prompt))
     return [
       {'op': 'create', ...curl(prompt)},
     ];
@@ -379,7 +431,7 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
         )
         .replaceFirst(RegExp(r'\x60{3}$'), '')
         .trim();
-    if (result.startsWith('curl '))
+    if (isCurlCommand(result))
       return [
         {'op': 'create', ...curl(result)},
       ];
@@ -400,8 +452,7 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
 
 List<J> importRequests(String text) {
   text = text.trim();
-  if (text.startsWith('curl ') ||
-      text.startsWith('curl\n') ||
+  if (isCurlCommand(text) ||
       text.startsWith('{{') ||
       RegExp('^https?://').hasMatch(text))
     return [curl(text)];

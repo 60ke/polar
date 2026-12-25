@@ -570,7 +570,7 @@ extension Screens on Desk {
                     changed: (v) {
                       final delta = v.length - promptLength;
                       promptLength = v.length;
-                      if (v.trimLeft().startsWith('curl ') && delta > 6) {
+                      if (isCurlCommand(v) && delta > 6) {
                         try {
                           final r = curl(v);
                           if (r['url'].startsWith('http') ||
@@ -579,7 +579,9 @@ extension Screens on Desk {
                             prompt.clear();
                             promptLength = 0;
                           }
-                        } catch (_) {}
+                        } on FormatException catch (e) {
+                          notice(e.message);
+                        }
                       }
                     },
                   ),

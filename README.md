@@ -71,9 +71,9 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 
 从 Actions 下载 polar-linux 并解压，进入版本目录运行 `sha256sum -c SHA256SUMS` 核对文件。三种格式任选其一，建议使用带 GTK 3 和 glibc 2.38 或更高版本的现代 Linux 桌面。
 
-- 单文件版运行 `chmod +x Polar-0.4.2-linux-x86_64 && ./Polar-0.4.2-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
-- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.2-1_amd64.deb`。
-- Fedora 运行 `sudo dnf install ./polar-0.4.2-1.x86_64.rpm`。
+- 单文件版运行 `chmod +x Polar-0.4.3-linux-x86_64 && ./Polar-0.4.3-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
+- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.3-1_amd64.deb`。
+- Fedora 运行 `sudo dnf install ./polar-0.4.3-1.x86_64.rpm`。
 
 安装后可从应用菜单或终端运行 `polar`。打包需 Go 1.23+、zip、dpkg-deb 和 rpmbuild。先构建 Flutter Linux release，运行 `tool/linux/package.sh`，产物位于 build/dist/版本号。用 `xvfb-run -a tool/linux/check.sh` 校验并启动三种产物，测试还需要 xdotool、desktop-file-utils、rpm2cpio 和 cpio。
 
@@ -82,3 +82,7 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 在「设置 → AI 服务」填写接口地址及所需的 API Key，点击「获取模型」。支持搜索、刷新、选择后自动保存，也可直接输入模型 ID。Responses、OpenAI 兼容及 Claude 使用对应服务路径下的 models 接口，Claude 支持分页。Ollama 使用 /api/tags。列表请求沿用网络代理，不跟随 HTTP 重定向。列表只表示服务返回了该 ID，能否调用请使用「测试连接」验证。密钥只在本次运行中保留。
 
 各平台图标来自 assets/polar.svg。需要更新图标时，在装有 ImageMagick 和 @resvg/resvg-js 2.6.2 的开发环境运行 `node tool/linux/render_icon.cjs`。生成的图标已纳入版本控制，常规构建无需执行该步骤。
+
+## 浏览器 cURL 导入
+
+将浏览器复制的多行 cURL 粘贴到新建页，会在本地解析并打开编辑器。支持 -b、--cookie 和 Cookie 请求头，独立的 x-token 等请求头会保留。导入不会自动发送请求，也不会读取 Cookie 文件。请求可能包括登录凭据，分享、导出或保存前请先检查。
