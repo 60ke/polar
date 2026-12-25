@@ -790,13 +790,17 @@ extension Editor on Desk {
     padding: const EdgeInsets.symmetric(vertical: 8),
     child: Row(
       children: [
-        SizedBox(width: 100, child: txt(label)),
+        SizedBox(width: mobile ? 70 : 100, child: txt(label)),
         Expanded(
           child: box(
             input(
               hint,
               key: ValueKey(
-                '$k${cfg['provider']}${k == 'key' ? cfg['endpoint'] : ''}',
+                '$k${cfg['provider']}${k == 'key'
+                    ? cfg['endpoint']
+                    : k == 'model'
+                    ? modelRevision
+                    : ''}',
               ),
               value: k == 'key' ? keyValue : cfg[k] ?? '',
               obscure: k == 'key',
@@ -817,6 +821,14 @@ extension Editor on Desk {
             ),
           ),
         ),
+        if (k == 'model')
+          btn(
+            mobile ? '获取' : '获取模型',
+            chooseModel,
+            icon: Icons.expand_more,
+            color: blue,
+            tip: '获取模型列表',
+          ),
       ],
     ),
   );

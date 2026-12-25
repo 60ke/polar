@@ -1,3 +1,4 @@
+import 'models.dart';
 import 'dart:isolate';
 import 'snippet_targets.dart';
 import 'snippets.dart';
@@ -21,6 +22,7 @@ import 'capture.dart';
 part 'screens.dart';
 part 'code_panel.dart';
 part 'editor.dart';
+part 'model_picker.dart';
 part 'library.dart';
 part 'inspector.dart';
 part 'body_editor.dart';
@@ -97,6 +99,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   String? revealed;
   final Set<String> folded = {};
   final List<J> compare = [];
+  int modelRevision = 0;
   String page = '新建请求', filter = '', keyValue = '';
   List<J> socketRows = <J>[];
   final feeds = Expando<EventFeed>();

@@ -18,7 +18,7 @@
 | 12 | 导入预览及导出 | formats_test、ui_test。OpenAPI JSON/YAML、Postman、HAR 为基础字段，不运行脚本 |
 | 13 | AI 计划勾选、依赖校验、确认、撤销 | actions_test、workflows_test、ui_test、responses_live。外部操作不撤销 |
 | 14 | 通用设置、主题、字号、快捷键 | ui_test 覆盖多尺寸布局和 Ctrl+Enter。按键固定 |
-| 15 | AI 服务、协议和权限 | body_test、live、responses_live。Claude 和 Ollama 未用真实账号联调 |
+| 15 | AI 服务、模型列表、协议和权限 | models_test、body_test、live、responses_live。Claude 和 Ollama 未用真实账号联调 |
 | 16 | 加密备份和恢复 | archive_test、workflows_test。GitHub 私有仓库接口以本地模拟验证，未上传个人数据 |
 | 17 | 代理路由、自定义 PEM 与指纹 | archive_test、trust_live。证书限定会话与指定请求主机，不安装系统 CA |
 | 18 | SSE 首帧、事件详情、暂停显示、导出 | live 与 ui_test 分片、心跳、多行、ID。仅最近 2000 条进入列表 |

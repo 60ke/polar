@@ -156,7 +156,11 @@ extension Screens on Desk {
       children: [
         if (mobile)
           btn('', () => scaffold.currentState?.openDrawer(), icon: Icons.menu),
-        Image.asset('assets/bear.png', width: 29),
+        Image.asset(
+          'assets/bear.png',
+          width: 29,
+          filterQuality: FilterQuality.medium,
+        ),
         const SizedBox(width: 7),
         if (width >= 360) txt('Polar', size: 18, bold: true),
         if (!mobile) ...[

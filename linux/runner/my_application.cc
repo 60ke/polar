@@ -38,7 +38,19 @@ static void my_application_activate(GApplication* application) {
   if (exe) {
     g_autofree gchar* dir = g_path_get_dirname(exe);
     g_autofree gchar* icon = g_build_filename(dir, "data", "flutter_assets", "assets", "bear.png", nullptr);
-    gtk_window_set_icon_from_file(window, icon, nullptr);
+    g_autoptr(GdkPixbuf) source = gdk_pixbuf_new_from_file(icon, nullptr);
+    if (source) {
+      // Supply both title-bar and switcher sizes to the window manager.
+      GList* icons = nullptr;
+      const int sizes[] = {16, 22, 24, 32, 48, 64, 96, 128, 256};
+      for (int size : sizes) {
+        GdkPixbuf* scaled = gdk_pixbuf_scale_simple(
+            source, size, size, GDK_INTERP_HYPER);
+        if (scaled) icons = g_list_prepend(icons, scaled);
+      }
+      gtk_window_set_icon_list(window, icons);
+      g_list_free_full(icons, g_object_unref);
+    }
   }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
