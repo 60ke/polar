@@ -4,6 +4,31 @@ import 'package:polar/actions.dart';
 import 'package:polar/core.dart';
 
 void main() {
+  test(
+    'initial and current values share backup privacy but remain independent',
+    () {
+      final state = <String, dynamic>{
+        'env': 'dev',
+        'envs': {
+          'dev': {'value': 'current'},
+        },
+        'variableFlags': {
+          'dev': {
+            'value': {'private': true, 'initial': 'previous'},
+          },
+        },
+      };
+      final safe = archiveData(state, {'环境'});
+      expect(safe['variableFlags']['dev']['value']['initial'], '');
+      expect(safe['envs']['dev']['value'], '');
+      final recovered = validateArchive(
+        archiveData(state, {'环境'}, redact: false),
+      );
+      expect(metadata(recovered, 'dev')['value']['initial'], 'previous');
+      expect(effectiveVariables(recovered)['value'], 'current');
+    },
+  );
+
   test('reviewed library operations and opt-in network permissions', () {
     final r = req('https://example.test/item', name: 'item', group: 'A');
     final base = <String, dynamic>{

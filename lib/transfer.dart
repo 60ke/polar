@@ -5,7 +5,13 @@ extension Transfer on Desk {
     final f = await openFile();
     if (f == null) return null;
     if (await f.length() > maxArchive) throw FormatException('文件不能超过 16 MB');
-    return f.readAsString();
+    try {
+      final content = await f.readAsBytes();
+      if (content.length > maxArchive) throw Exception('文件不能超过 16 MB');
+      return utf8.decode(content);
+    } on FormatException {
+      throw FormatException('请选择 UTF-8 编码的文本文件');
+    }
   }
 
   Future<bool> exportDocument(String name, String content) async {

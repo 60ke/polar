@@ -513,13 +513,21 @@ extension Editor on Desk {
     );
   }
 
-  Widget variableValue(String k) => input(
-    '值',
-    value: vars[k].toString(),
-    key: ValueKey('${data['env']}$k'),
-    obscure: masked(data, data['env'], k) && revealed != '${data['env']}:$k',
+  Widget variableValue(String k, {bool initial = false}) => input(
+    initial ? '初始值' : '当前值',
+    value: initial
+        ? (flags[k]?['initial'] ?? vars[k].toString())
+        : vars[k].toString(),
+    key: ValueKey((data['env'], k, initial)),
+    obscure: masked(data, data['env'], k) && revealed != '${data["env"]}:$k',
     changed: (v) {
-      vars[k] = v;
+      final meta = flags[k] ??= <String, dynamic>{};
+      if (initial) {
+        meta['initial'] = v;
+      } else {
+        meta['initial'] ??= vars[k];
+        vars[k] = v;
+      }
       persist();
     },
   );
@@ -527,15 +535,8 @@ extension Editor on Desk {
     padding: const EdgeInsets.all(16),
     children: [
       tools([
-        for (final v in envs.keys)
-          btn(v, () {
-            revealed = null;
-            data['env'] = v;
-            persist();
-            refresh();
-          }, active: v == data['env']),
-      ]),
-      tools([
+        txt('环境管理', bold: true, size: 16),
+        const SizedBox(width: 20),
         for (final label in ['新建', '重命名'])
           btn(label, () async {
             final n = await ask(label + '环境', '');
@@ -548,8 +549,6 @@ extension Editor on Desk {
             persist();
             refresh();
           }),
-      ]),
-      tools([
         btn('复制环境', () async {
           final name = await ask('新环境名称', '');
           if (name == null ||
@@ -572,17 +571,75 @@ extension Editor on Desk {
             refresh();
           }, color: Colors.red),
       ]),
-      Divider(color: line),
-      box(
-        input(
-          '搜索变量',
-          value: filter,
-          changed: (s) {
-            filter = s;
-            refresh();
-          },
-        ),
+      strip(
+        envs.keys.cast<String>().toList(),
+        envs.keys.toList().indexOf(data['env']),
+        (i) {
+          data['env'] = envs.keys.elementAt(i);
+          revealed = null;
+          persist();
+          refresh();
+        },
       ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          if (!mobile) ...[
+            txt('变量列表 · ${vars.length}', bold: true),
+            const Spacer(),
+          ],
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: box(
+                input(
+                  '搜索变量',
+                  value: filter,
+                  changed: (s) {
+                    filter = s;
+                    refresh();
+                  },
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          btn(
+            '添加变量',
+            () async {
+              final k = await ask('变量名称', '');
+              if (k == null || k == '') return;
+              if (vars.containsKey(k)) {
+                notice('变量已存在');
+                return;
+              }
+              vars[k] = '';
+              metadata(data, data['env'])[k] = <String, dynamic>{'initial': ''};
+              persist();
+              refresh();
+            },
+            icon: Icons.add,
+            fill: blue,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      if (!mobile)
+        Container(
+          color: panel,
+          height: 34,
+          child: Row(
+            children: [
+              Expanded(child: txt('变量名', color: muted)),
+              Expanded(flex: 2, child: txt('  初始值', color: muted)),
+              Expanded(flex: 2, child: txt('  当前值', color: muted)),
+              SizedBox(
+                width: 188,
+                child: txt('保密    启用          操作', color: muted),
+              ),
+            ],
+          ),
+        ),
       for (final k in vars.keys.where(
         (k) => k.toString().toLowerCase().contains(filter.toLowerCase()),
       ))
@@ -612,7 +669,10 @@ extension Editor on Desk {
                     child: txt(k),
                   ),
                 ),
-                if (!mobile) Expanded(flex: 2, child: variableValue(k)),
+                if (!mobile) ...[
+                  Expanded(flex: 2, child: variableValue(k, initial: true)),
+                  Expanded(flex: 2, child: variableValue(k)),
+                ],
                 btn(
                   '',
                   () {
@@ -666,26 +726,23 @@ extension Editor on Desk {
                 }, icon: Icons.delete_outline),
               ],
             ),
-            if (mobile) box(variableValue(k)),
+            if (mobile) ...[
+              Row(
+                children: [
+                  txt('初始值', color: muted),
+                  Expanded(child: variableValue(k, initial: true)),
+                ],
+              ),
+              Row(
+                children: [
+                  txt('当前值', color: muted),
+                  Expanded(child: variableValue(k)),
+                ],
+              ),
+            ],
             Divider(height: 1, color: line),
           ],
         ),
-      btn(
-        '添加变量',
-        () async {
-          final k = await ask('变量名称', '');
-          if (k == null || k == '') return;
-          if (vars.containsKey(k)) {
-            notice('变量已存在');
-            return;
-          }
-          vars[k] = '';
-          persist();
-          refresh();
-        },
-        icon: Icons.add,
-        color: blue,
-      ),
     ],
   );
   Widget proxyControl() {
@@ -847,6 +904,7 @@ extension Editor on Desk {
   }
 
   Widget settings() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       strip(['通用', 'AI 服务', '数据管理', '网络与证书'], section, (i) {
         section = i;
@@ -1137,6 +1195,12 @@ extension Editor on Desk {
                 }, active: proxyMode == mode),
             ]),
           const SizedBox(height: 10),
+          if (!proxyMode && Platform.isMacOS)
+            txt(
+              '若系统沙盒不允许启动独立 Chrome，请改用本机 HTTP 代理或导入 HAR。',
+              color: muted,
+              lines: 4,
+            ),
           if (!proxyMode)
             box(input('https://', controller: target))
           else ...[

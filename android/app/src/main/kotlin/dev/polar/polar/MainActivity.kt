@@ -37,6 +37,14 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onDestroy() {
+        val reply = pending
+        pending = null
+        payload = null
+        reply?.error("cancelled", "文件选择已中断，请重新导出", null)
+        super.onDestroy()
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != 8137) {
             super.onActivityResult(requestCode, resultCode, data)

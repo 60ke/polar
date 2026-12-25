@@ -604,6 +604,10 @@ class Proposed {
           });
           after =
               '$name · ${pretty({for (final k in values.keys) k: masked(state, name, k) ? '••••' : values[k]})}';
+          for (final k in values.keys) {
+            final Map flags = metadata(state, name)[k] ??= <String, dynamic>{};
+            flags['initial'] ??= old[k] ?? values[k];
+          }
           envs[name] = {...old as Map, ...values};
         case 'switchEnv':
           before = state['env'];

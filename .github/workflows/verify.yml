@@ -10,9 +10,9 @@ jobs:
         include:
           - {os: ubuntu-latest, target: linux, output: build/linux/x64/release/bundle}
           - {os: windows-latest, target: windows, output: build/windows/x64/runner/Release}
-          - {os: macos-15, target: macos, output: build/macos/Build/Products/Release}
+          - {os: macos-15-intel, target: macos, output: build/macos/Build/Products/Release}
           - {os: ubuntu-latest, target: apk, output: build/app/outputs/flutter-apk/app-release.apk}
-          - {os: macos-15, target: ios, output: build/ios/iphoneos/Runner.app}
+          - {os: macos-15-intel, target: ios, output: build/ios/iphoneos/Runner.app}
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

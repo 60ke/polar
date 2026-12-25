@@ -110,6 +110,8 @@ J _validate(J src) {
             key: <String, dynamic>{
               'disabled':
                   src['variableFlags']?[name]?[key]?['disabled'] == true,
+              if (src['variableFlags']?[name]?[key]?['initial'] is String)
+                'initial': src['variableFlags'][name][key]['initial'],
               'private': src['variableFlags']?[name]?[key]?['private'] == true,
             },
         },
@@ -262,7 +264,20 @@ J archiveData(J data, Set<String> scope, {bool redact = true}) {
     ];
   if (scope.contains('环境')) {
     result['env'] = data['env'];
-    result['variableFlags'] = data['variableFlags'] ?? {};
+    result['variableFlags'] = {
+      for (final name in (data['envs'] as Map).keys)
+        name: {
+          for (final k in (data['envs'][name] as Map).keys)
+            k: {
+              'disabled': data['variableFlags']?[name]?[k]?['disabled'] == true,
+              'private': data['variableFlags']?[name]?[k]?['private'] == true,
+              if (data['variableFlags']?[name]?[k]?['initial'] is String)
+                'initial': redact && masked(data, name, k)
+                    ? ''
+                    : data['variableFlags'][name][k]['initial'],
+            },
+        },
+    };
     result['envs'] = {
       for (final e in (data['envs'] as Map).entries)
         e.key: {

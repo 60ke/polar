@@ -119,7 +119,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   bool cancelQueue = false, runningQueue = false;
   String queueStatus = '';
   bool captureDetail = false;
-  bool proxyMode = Platform.isAndroid || Platform.isIOS;
+  bool proxyMode = Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
   bool showResponse = false;
   final proxyPort = TextEditingController(text: '8899');
   final hosts = TextEditingController();
