@@ -68,10 +68,22 @@ jobs:
         run: |
           tool/linux/package.sh
           tool/linux/isolated.sh tool/linux/check.sh
-      - if: runner.os == 'macOS' || matrix.target == 'apk'
-        run: tar -czf polar-${{ matrix.target }}.tar.gz -C "$(dirname '${{ matrix.output }}')" "$(basename '${{ matrix.output }}')"
+      - if: runner.os == 'macOS'
+        run: tool/package-apple.sh ${{ matrix.target }}
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = ((Select-String -Path pubspec.yaml -Pattern '^version: (.+?)\+').Matches.Groups[1].Value)
+          if (!$version -or !(Test-Path 'build/windows/x64/runner/Release/polar.exe')) { throw 'Missing Windows executable or version' }
+          New-Item -ItemType Directory -Path dist
+          Compress-Archive -Path 'build/windows/x64/runner/Release/*' -DestinationPath "dist/Polar-$version-Windows-x64.zip"
+      - if: matrix.target == 'apk'
+        run: |
+          version=$(awk '/^version:/{split($2,v,"+");print v[1]}' pubspec.yaml)
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Polar-$version-Android-debug-signed.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: polar-${{ matrix.target }}
-          path: ${{ (runner.os == 'Windows' || matrix.target == 'linux') && matrix.output || format('polar-{0}.tar.gz', matrix.target) }}
+          path: ${{ matrix.target == 'linux' && matrix.output || 'dist' }}
           if-no-files-found: error
