@@ -13,12 +13,17 @@ jobs:
           - {os: macos-latest, target: macos, output: build/macos/Build/Products/Release}
           - {os: ubuntu-latest, target: apk, output: build/app/outputs/flutter-apk/app-release.apk}
           - {os: macos-latest, target: ios, output: build/ios/iphoneos/Runner.app}
+    name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - if: matrix.target == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb
+        run: |
+          if ! (pkg-config --exists gtk+-3.0 && command -v ninja cmake clang xvfb-run); then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update
+            sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb xauth
+          fi
       - if: matrix.target == 'apk'
         uses: actions/setup-java@v4
         with:

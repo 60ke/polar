@@ -1,3 +1,4 @@
+import 'events.dart';
 import 'difference.dart';
 import 'trust.dart';
 import 'bodies.dart';
@@ -17,6 +18,7 @@ import 'capture.dart';
 part 'screens.dart';
 part 'editor.dart';
 part 'library.dart';
+part 'inspector.dart';
 part 'body_editor.dart';
 part 'review.dart';
 part 'transfer.dart';
@@ -42,6 +44,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   final messenger = GlobalKey<ScaffoldMessengerState>(),
       nav = GlobalKey<NavigatorState>(),
       scaffold = GlobalKey<ScaffoldState>();
+  final librarySearch = TextEditingController();
   final importText = TextEditingController(),
       destination = TextEditingController(),
       githubKey = TextEditingController();
@@ -90,7 +93,11 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   String? revealed;
   final Set<String> folded = {};
   final List<J> compare = [];
-  String page = '新建请求', filter = '', keyValue = '', wsLog = '';
+  String page = '新建请求', filter = '', keyValue = '';
+  List<J> socketRows = <J>[];
+  final feeds = Expando<EventFeed>();
+  String wsFormat = 'Text';
+  bool compactJson = false;
   int section = 0, sub = 0, responseTab = 0, version = 0;
   bool ai = true, busy = false, thinking = false, mobile = false;
   bool get dark => cfg['systemTheme'] == true
@@ -171,6 +178,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     wsClient?.close(force: true);
     http?.close(force: true);
     for (final c in [
+      librarySearch,
       githubKey,
       importText,
       destination,
@@ -284,6 +292,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     marked.clear();
     revealed = null;
     groupFilter = null;
+    librarySearch.clear();
     page = p;
     section = 0;
     filter = '';
@@ -382,6 +391,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     if (mobile) showResponse = true;
     busy = true;
 
+    feeds[r] = null;
     r.remove('stream');
     r.remove('response');
     refresh();
@@ -397,6 +407,8 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
         proxy: activeProxy(cfg),
         bypass: activeBypass(cfg),
         chunk: (s) {
+          if (r['stream'] != true && identical(current, r)) responseTab = 3;
+          (feeds[r] ??= EventFeed()).append(s);
           r['stream'] = true;
           r['response'] = s;
           refresh();
@@ -416,8 +428,12 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
       if (history.length > 80) history.removeLast();
       persist();
     } catch (e) {
-      r['response'] = '$e';
-      r['status'] = 0;
+      if (r['stream'] == true) {
+        notice('事件流已结束 · $e');
+      } else {
+        r['response'] = '$e';
+        r['status'] = 0;
+      }
     } finally {
       busy = false;
       refresh();
@@ -436,6 +452,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
       final J original = jsonDecode(snapshot);
       final records = traffic.map(snapshotCopy).toList();
       final originalSession = capture;
+      final originalSocket = ws;
       final oldConfig = jsonEncode(cfg);
       final oldHistory = List.of(history);
       var actions = await plan(q, cfg, keyValue, {
@@ -452,6 +469,8 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
             .map((v) => v.split('=').first)
             .toList(),
         'captureCount': traffic.length,
+        'socketConnected': ws != null,
+        'groupRequests': saved.map((r) => [r['group'], r['name']]).toList(),
         'historyCount': history.length,
         'tabNames': tabs.map((e) => e['name']).toList(),
         'currentTab': tabs.indexOf(current),
@@ -491,6 +510,13 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
         );
         if (await ask('确认发送请求', command, confirm: true) == null) return;
       }
+      if ([
+            'sendSocket',
+            'connectSocket',
+            'disconnectSocket',
+          ].contains(effect?['op']) &&
+          (!identical(ws, originalSocket) || wsStarting))
+        throw Exception('连接已更改，请重试');
       if (jsonEncode(cfg) != oldConfig ||
           oldHistory.length != history.length ||
           oldHistory.asMap().entries.any(
@@ -501,6 +527,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
             'pauseCapture',
             'stopCapture',
             'startCapture',
+            'startProxy',
             'filterCapture',
             'exportHar',
           ].contains(effect?['op']) &&
@@ -515,6 +542,55 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
         undoGuard = undo == null ? null : guardState();
       }
       switch (effect?['op']) {
+        case 'startProxy':
+          if (capture != null) throw Exception('请先停止已有抓包');
+          if (await ask(
+                '开启本机代理？',
+                '仅本机 127.0.0.1:${effect!["port"]}\n允许主机 ${effect["hosts"]}',
+                confirm: true,
+              ) ==
+              null)
+            return;
+          proxyMode = true;
+          hosts.text = effect['hosts'];
+          proxyPort.text = effect['port'].toString();
+          await startCapture();
+        case 'runGroup':
+          go('集合');
+          groupFilter = effect!['group'];
+          marked.addAll(
+            saved.cast<J>().where((r) => r['group'] == groupFilter),
+          );
+          refresh();
+          await runSelection(reviewed: true);
+        case 'connectSocket':
+          if (ws != null) throw Exception('请先断开当前连接');
+          if (await ask('确认连接 WebSocket', effect!['url'], confirm: true) ==
+              null)
+            return;
+          wsUrl.text = effect['url'];
+          go('WebSocket');
+          await toggleSocket();
+        case 'disconnectSocket':
+          if (ws == null) throw Exception('没有活动连接');
+          await toggleSocket();
+        case 'sendSocket':
+          if (ws == null) throw Exception('请先连接 WebSocket');
+          final value = expand(effect!['text'], activeVars);
+          if (value.contains('{{')) throw FormatException('存在未解析变量');
+          if (await ask('发送到当前 WebSocket', value, confirm: true) == null)
+            return;
+          if (originalSocket == null || !identical(ws, originalSocket))
+            throw Exception('连接已断开');
+          originalSocket.add(value);
+          logSocket(value, event: '发送');
+          go('WebSocket');
+        case 'selectStream':
+          if (current['stream'] != true) throw Exception('当前请求没有事件流');
+          go('编辑');
+          responseTab = 3;
+          showResponse = true;
+          refresh();
         case 'pauseCapture':
           if (capture == null) throw Exception('未启动抓包');
           capture!.paused = effect!['paused'];

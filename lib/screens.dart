@@ -176,6 +176,9 @@ extension Screens on Desk {
                       '搜索请求    Ctrl K',
                       changed: (v) {
                         filter = v;
+                        librarySearch.text = v;
+                        marked.clear();
+                        groupFilter = null;
                         page = '集合';
                         refresh();
                       },

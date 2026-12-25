@@ -4,6 +4,54 @@ import 'package:polar/actions.dart';
 import 'package:polar/core.dart';
 
 void main() {
+  test('reviewed library operations and opt-in network permissions', () {
+    final r = req('https://example.test/item', name: 'item', group: 'A');
+    final base = <String, dynamic>{
+      'saved': [r],
+      'tabs': [r],
+      'index': 0,
+      'envs': {},
+    };
+    final x = Proposed(
+      base,
+      [
+        {'op': 'moveRequest', 'group': 'A', 'name': 'item', 'toGroup': 'B'},
+        {
+          'op': 'duplicateRequest',
+          'group': 'B',
+          'name': 'item',
+          'toName': 'copy',
+        },
+      ],
+      [],
+      {},
+    );
+    expect(x.state['tabs'].first['group'], 'B');
+    expect(x.state['saved'].length, 2);
+    expect(r['group'], 'A');
+    for (final J cmd in <J>[
+      {'op': 'connectSocket', 'url': 'ws://localhost:1111'},
+      {'op': 'sendSocket', 'text': 'hi'},
+      {'op': 'runGroup', 'group': 'A'},
+      {'op': 'startProxy', 'hosts': 'localhost', 'port': 8001},
+    ]) {
+      expect(() => Proposed(base, [cmd], [], {}), throwsFormatException);
+      final enabled = {permission(cmd['op']): true};
+      expect(Proposed(base, [cmd], [], enabled).effects.single, cmd);
+    }
+    expect(
+      () => Proposed(
+        base,
+        [
+          {'op': 'startProxy', 'hosts': '', 'port': 8001},
+        ],
+        [],
+        {'浏览器抓包': true},
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('AI variable state, rename, backup redaction, form review', () {
     final state = <String, dynamic>{
       'env': 'qa',

@@ -25,7 +25,7 @@ Dart 集成测试使用本地 HTTP、SSE、WebSocket、模型协议模拟服务�
 - Ctrl+N 新建，Ctrl+S 保存，Ctrl+K 打开集合，Ctrl+Enter 根据焦点生成或发送。右侧 AI 输入框优先处理快捷键。
 - 参数、请求头可禁用。认证支持 Bearer、Basic、X-API-Key 与自定义 Authorization。保存请求会保存其中的凭据，建议使用 {{token}} 等变量引用。
 - 历史最多 80 条，每条响应最多保留 10 万字符。单次读取最多 5 MB，适合文本请求。SSE 事件流支持逐条查看，选两条历史记录可以并排对比。
-- 导入支持 cURL、URL、Polar JSON、Postman Collection、HAR 和 OpenAPI JSON 的基础字段。解析后再选择目标集合，重名项自动编号。暂不执行脚本，未覆盖复杂认证继承、表单及 YAML。
+- 导入支持 cURL、URL、Polar JSON、Postman Collection、HAR 和 OpenAPI JSON / YAML 的基础字段。解析后选择目标集合，重名项自动编号。不执行脚本或远程引用，复杂认证继承尚未覆盖。
 - 设置可选择深浅主题或跟随系统、字号、上游 HTTP 代理及绕过列表。绕过项以逗号分隔，支持主机名、IP 和 *.internal.com 形式的后缀规则。
 
 - 支持 raw、URL 编码表单、multipart 和二进制文件。附件最多 32 MiB。仅当前标签保留手动选取的文件内容，历史、导入及备份仅含文件名占位。导出的 cURL 文件占位符需要手动替换。

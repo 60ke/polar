@@ -3,6 +3,14 @@ import 'dart:convert';
 import 'core.dart';
 
 const labels = {
+  'moveRequest': '移动或重命名请求',
+  'duplicateRequest': '复制请求',
+  'runGroup': '运行集合',
+  'connectSocket': '连接 WebSocket',
+  'sendSocket': '发送 WebSocket 消息',
+  'disconnectSocket': '断开 WebSocket',
+  'startProxy': '启动本机代理',
+  'selectStream': '查看事件流',
   'renameVar': '重命名变量',
   'enableVar': '切换变量状态',
   'cloneEnv': '复制环境',
@@ -46,6 +54,12 @@ const labels = {
 };
 const sensitive = {'删除环境与变量', '文件操作', '发送请求', '删除请求', '浏览器抓包'};
 const external = {
+  'connectSocket',
+  'sendSocket',
+  'disconnectSocket',
+  'runGroup',
+  'startProxy',
+  'selectStream',
   'pauseCapture',
   'filterCapture',
   'exportHar',
@@ -83,6 +97,9 @@ const produces = {
   'setQuery',
 };
 String permission(String op) => switch (op) {
+  'connectSocket' || 'sendSocket' || 'disconnectSocket' || 'runGroup' => '发送请求',
+  'startProxy' => '浏览器抓包',
+  'moveRequest' || 'duplicateRequest' => '管理集合',
   'deleteEnv' || 'removeVar' => '删除环境与变量',
   'renameVar' || 'enableVar' || 'cloneEnv' => '管理环境',
   'exportCollection' || 'backup' || 'restoreBackup' || 'exportHar' => '文件操作',
@@ -104,7 +121,11 @@ List<J> choose(List<J> all, Set<int> selected) {
   for (int i = 0; i < all.length; i++) {
     final op = all[i]['op'];
     if (!selected.contains(i)) {
-      if (op == "renameGroup" || op == "save" || op == "deleteRequest")
+      if (op == "moveRequest" ||
+          op == "duplicateRequest" ||
+          op == "renameGroup" ||
+          op == "save" ||
+          op == "deleteRequest")
         missingGroup = true;
       if (produces.contains(op)) broken = true;
       if (op == 'closeTab' ||
@@ -147,6 +168,8 @@ List<J> choose(List<J> all, Set<int> selected) {
             ].contains(op) ||
         missingGroup &&
             [
+              'moveRequest',
+              'duplicateRequest',
               'renameGroup',
               'create',
               'update',
@@ -353,6 +376,36 @@ class Proposed {
             metadata(state, before).remove(key);
             before = '$before / $key';
           }
+        case 'moveRequest':
+        case 'duplicateRequest':
+          final src = lookup(saved, a);
+          final dst = snapshotCopy(src);
+          if (a.containsKey('toGroup'))
+            dst['group'] = requiredText(a, 'toGroup');
+          if (a.containsKey('toName')) dst['name'] = requiredText(a, 'toName');
+          if (saved.any(
+            (e) => e['name'] == dst['name'] && e['group'] == dst['group'],
+          ))
+            throw FormatException('目标集合存在同名请求');
+          before = "${src['group']} / ${src['name']}";
+          after = "${dst['group']} / ${dst['name']}";
+          if (op == 'duplicateRequest') {
+            saved.add(dst);
+          } else {
+            for (final tab in tabs) {
+              if (tab['group'] == src['group'] && tab['name'] == src['name']) {
+                tab['group'] = dst['group'];
+                tab['name'] = dst['name'];
+              }
+            }
+            src.addAll(dst);
+          }
+        case 'runGroup':
+        case 'connectSocket':
+        case 'sendSocket':
+        case 'disconnectSocket':
+        case 'startProxy':
+        case 'selectStream':
         case 'configure':
         case 'pauseCapture':
         case 'filterCapture':
@@ -367,7 +420,16 @@ class Proposed {
             throw FormatException('缺少暂停状态');
           if (op == 'filterCapture' && a['text'] is! String)
             throw FormatException('缺少过滤条件');
-          if (op == 'prepareSocket' &&
+          if (op == 'runGroup' && !saved.any((e) => e['group'] == a['group']))
+            throw FormatException('未找到集合');
+          if (op == 'sendSocket') requiredText(a, 'text');
+          if (op == 'startProxy' &&
+              (domains(requiredText(a, 'hosts')).isEmpty ||
+                  a['port'] is! int ||
+                  a['port'] < 1 ||
+                  a['port'] > 65535))
+            throw FormatException('请指定允许的主机和端口');
+          if (['prepareSocket', 'connectSocket'].contains(op) &&
               (![
                     'ws',
                     'wss',
@@ -384,7 +446,18 @@ class Proposed {
                 throw FormatException('历史编号无效');
             }
           }
-          after = labels[op]!;
+          after = [
+            labels[op]!,
+            for (final k in [
+              'url',
+              'hosts',
+              'port',
+              'group',
+              'section',
+              'text',
+            ])
+              if (a[k] != null) a[k],
+          ].join(' · ');
           effects.add(a);
         case 'create':
         case 'update':

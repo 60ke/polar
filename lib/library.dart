@@ -1,8 +1,8 @@
 part of 'main.dart';
 
 extension Library on Desk {
-  Future<void> runSelection() async {
-    if (busy || thinking || marked.isEmpty) return;
+  Future<void> runSelection({bool reviewed = false}) async {
+    if (busy || (thinking && !reviewed) || marked.isEmpty) return;
     final rows = marked.map(snapshotCopy).toList();
     final resolved = rows.map((r) => resolvedRequest(r, activeVars)).toList();
     final proxy = activeProxy(cfg), bypass = activeBypass(cfg), root = trust;
@@ -12,7 +12,8 @@ extension Library on Desk {
           uri.host.isEmpty ||
           !['http', 'https'].contains(uri.scheme))
         throw FormatException('请检查地址 · ${r["name"]}');
-      if (fieldsOf(r).any((f) => activeField(f) && f['file'] == true))
+      if (kind(r) == 'binary' ||
+          fieldsOf(r).any((f) => activeField(f) && f['file'] == true))
         throw FormatException('请单独选择文件后发送 · ${r["name"]}');
     }
     final preview = resolved.map(asCurl).join('\n\n');
@@ -23,8 +24,10 @@ extension Library on Desk {
             ) ==
             null ||
         busy ||
-        !mounted)
+        !mounted) {
+      if (reviewed) throw Exception('已取消运行');
       return;
+    }
     cancelQueue = false;
     busy = runningQueue = true;
     var done = 0, errors = 0;
@@ -72,6 +75,7 @@ extension Library on Desk {
     final target = name.trim();
     if (target.isEmpty || rows.isEmpty) return;
     final old = rows.first['group'];
+    if (rename && target == old) return;
     if (rename && target != old && saved.any((r) => r['group'] == target)) {
       notice('集合名称已存在');
       return;
@@ -149,7 +153,7 @@ extension Library on Desk {
             child: box(
               input(
                 '搜索集合或请求',
-                value: filter,
+                controller: librarySearch,
                 changed: (s) {
                   filter = s;
                   marked.clear();

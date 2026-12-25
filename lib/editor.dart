@@ -343,30 +343,10 @@ extension Editor on Desk {
     );
   }
 
-  Widget eventRows(String raw) {
-    final items = raw
-        .split(RegExp(r'\r?\n\r?\n'))
-        .where((e) => e.trim().isNotEmpty)
-        .toList();
-    return ListView.builder(
-      itemCount: items.length,
-      itemBuilder: (ctx, i) {
-        final fields = const LineSplitter().convert(items[i]);
-        String value(String k) => fields
-            .where((s) => s.startsWith('$k:'))
-            .map((s) => s.substring(k.length + 1).trimLeft())
-            .join('\n');
-        final label = value('event');
-        return ListTile(
-          dense: true,
-          title: txt(
-            '#${i + 1}   ${label.isEmpty ? "message" : label}   ${value("id")}',
-            bold: true,
-          ),
-          subtitle: SelectableText(value('data')),
-        );
-      },
-    );
+  Widget eventRows(J r, String raw) {
+    final feed = feeds[r] ??= EventFeed();
+    feed.append(raw);
+    return Inspector(this, feed.rows, key: ObjectKey(feed));
   }
 
   Widget response(J r) {
@@ -413,7 +393,7 @@ extension Editor on Desk {
         ]),
         Expanded(
           child: events
-              ? eventRows(raw)
+              ? eventRows(r, raw)
               : raw == '' && responseTab == 0
               ? Center(
                   child: txt(busy ? '等待响应…' : '发送请求后在这里查看响应', color: muted),
@@ -533,6 +513,16 @@ extension Editor on Desk {
     );
   }
 
+  Widget variableValue(String k) => input(
+    '值',
+    value: vars[k].toString(),
+    key: ValueKey('${data['env']}$k'),
+    obscure: masked(data, data['env'], k) && revealed != '${data['env']}:$k',
+    changed: (v) {
+      vars[k] = v;
+      persist();
+    },
+  );
   Widget environment() => ListView(
     padding: const EdgeInsets.all(16),
     children: [
@@ -596,95 +586,88 @@ extension Editor on Desk {
       for (final k in vars.keys.where(
         (k) => k.toString().toLowerCase().contains(filter.toLowerCase()),
       ))
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: InkWell(
-                onTap: () async {
-                  final n = (await ask('重命名变量', k))?.trim();
-                  if (n == null || n == '' || n == k) return;
-                  if (vars.containsKey(n)) {
-                    notice('变量已存在');
-                    return;
-                  }
-                  flags[n] = <String, dynamic>{
-                    ...?flags.remove(k) as Map?,
-                    if (secret(k)) 'private': true,
-                  };
-                  vars[n] = vars.remove(k);
-                  revealed = null;
-                  persist();
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () async {
+                      final n = (await ask('重命名变量', k))?.trim();
+                      if (n == null || n == '' || n == k) return;
+                      if (vars.containsKey(n)) {
+                        notice('变量已存在');
+                        return;
+                      }
+                      flags[n] = <String, dynamic>{
+                        ...?flags.remove(k) as Map?,
+                        if (secret(k)) 'private': true,
+                      };
+                      vars[n] = vars.remove(k);
+                      revealed = null;
+                      persist();
+                      refresh();
+                    },
+                    child: txt(k),
+                  ),
+                ),
+                if (!mobile) Expanded(flex: 2, child: variableValue(k)),
+                btn(
+                  '',
+                  () {
+                    final f = flags[k] ??= <String, dynamic>{};
+                    if (secret(k)) {
+                      notice('敏感变量默认保密');
+                      return;
+                    }
+                    f['private'] = f['private'] != true;
+                    revealed = null;
+                    refresh();
+                    persist();
+                  },
+                  icon: masked(data, data['env'], k)
+                      ? Icons.lock_outline
+                      : Icons.lock_open,
+                  tip: '保密变量',
+                ),
+                Checkbox(
+                  value: flags[k]?['disabled'] != true,
+                  onChanged: (v) {
+                    (flags[k] ??= <String, dynamic>{})['disabled'] = v != true;
+                    persist();
+                    refresh();
+                  },
+                ),
+                if (masked(data, data['env'], k))
+                  btn(
+                    '',
+                    () {
+                      final key = '${data['env']}:$k';
+                      revealed = revealed == key ? null : key;
+                      refresh();
+                    },
+                    icon: revealed == '${data['env']}:$k'
+                        ? Icons.visibility_off
+                        : Icons.visibility,
+                    tip: '显示或隐藏',
+                  ),
+                btn(
+                  '',
+                  () => copy(vars[k].toString()),
+                  icon: Icons.copy,
+                  tip: '复制变量',
+                ),
+                btn('', () {
+                  vars.remove(k);
+                  flags.remove(k);
                   refresh();
-                },
-                child: txt(k),
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: input(
-                '值',
-                value: vars[k].toString(),
-                key: ValueKey('${data['env']}$k'),
-                obscure:
-                    masked(data, data['env'], k) &&
-                    revealed != '${data['env']}:$k',
-                changed: (v) {
-                  vars[k] = v;
                   persist();
-                },
-              ),
+                }, icon: Icons.delete_outline),
+              ],
             ),
-            btn(
-              '',
-              () {
-                final f = flags[k] ??= <String, dynamic>{};
-                if (secret(k)) {
-                  notice('敏感变量默认保密');
-                  return;
-                }
-                f['private'] = f['private'] != true;
-                revealed = null;
-                refresh();
-                persist();
-              },
-              icon: masked(data, data['env'], k)
-                  ? Icons.lock_outline
-                  : Icons.lock_open,
-              tip: '保密变量',
-            ),
-            Checkbox(
-              value: flags[k]?['disabled'] != true,
-              onChanged: (v) {
-                (flags[k] ??= <String, dynamic>{})['disabled'] = v != true;
-                persist();
-                refresh();
-              },
-            ),
-            if (masked(data, data['env'], k))
-              btn(
-                '',
-                () {
-                  final key = '${data['env']}:$k';
-                  revealed = revealed == key ? null : key;
-                  refresh();
-                },
-                icon: revealed == '${data['env']}:$k'
-                    ? Icons.visibility_off
-                    : Icons.visibility,
-                tip: '显示或隐藏',
-              ),
-            btn(
-              '',
-              () => copy(vars[k].toString()),
-              icon: Icons.copy,
-              tip: '复制变量',
-            ),
-            btn('', () {
-              vars.remove(k);
-              flags.remove(k);
-              refresh();
-              persist();
-            }, icon: Icons.delete_outline),
+            if (mobile) box(variableValue(k)),
+            Divider(height: 1, color: line),
           ],
         ),
       btn(
@@ -1283,10 +1266,25 @@ extension Editor on Desk {
     );
   }
 
-  void logSocket(String text) {
-    final stamp = DateTime.now().toIso8601String().substring(11, 23);
-    wsLog = '$stamp  $text\n$wsLog';
-    if (wsLog.length > 100000) wsLog = wsLog.substring(0, 100000);
+  void logSocket(dynamic text, {String event = '连接'}) {
+    if (!mounted) return;
+    final binary = text is List<int>;
+    final value = binary ? base64Encode(text) : text.toString();
+    socketRows.add({
+      'event': event,
+      'time': nowStamp(),
+      'id': '',
+      'data': value,
+      'binary': binary,
+    });
+    int total = 0;
+    for (int i = socketRows.length - 1; i >= 0; i--) {
+      total += (socketRows[i]['data'] as String).length;
+      if (total > 2000000 || socketRows.length - i > 500) {
+        socketRows.removeRange(0, i + 1);
+        break;
+      }
+    }
     refresh();
   }
 
@@ -1318,7 +1316,7 @@ extension Editor on Desk {
       ws = live;
       logSocket('已连接 ' + uri.host);
       live.listen(
-        (s) => logSocket('← $s'),
+        (s) => logSocket(s, event: '接收'),
         onError: (e) => logSocket('错误 $e'),
         onDone: () {
           client.close(force: true);
@@ -1367,27 +1365,39 @@ extension Editor on Desk {
         ),
         tools([
           txt(ws == null ? '未连接' : '已连接', color: ws == null ? muted : green),
-          btn('复制日志', () => copy(wsLog)),
+          btn('复制日志', () => copy(pretty(socketRows))),
           btn('清空', () {
-            wsLog = '';
+            socketRows = [];
             refresh();
           }),
         ]),
         Expanded(
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: SingleChildScrollView(
-              child: SelectableText(
-                wsLog,
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 13,
-                  color: ink,
-                ),
-              ),
-            ),
+          child: Inspector(
+            this,
+            socketRows,
+            key: ObjectKey(socketRows),
+            socket: true,
           ),
         ),
+        tools([
+          txt('发送消息', bold: true),
+          pick(wsFormat, ['Text', 'JSON'], (v) {
+            wsFormat = v;
+            refresh();
+          }),
+          if (wsFormat == 'JSON') ...[
+            btn(
+              '格式化',
+              () => guard(() async {
+                message.text = pretty(jsonDecode(message.text));
+              }),
+            ),
+            btn('压缩发送', () {
+              compactJson = !compactJson;
+              refresh();
+            }, active: compactJson),
+          ],
+        ]),
         Row(
           children: [
             Expanded(child: box(input('发送消息', controller: message, lines: 2))),
@@ -1396,9 +1406,18 @@ extension Editor on Desk {
                 notice('请先连接');
                 return;
               }
-              final s = expand(message.text, activeVars);
+              var s = expand(message.text, activeVars);
+              if (wsFormat == 'JSON') {
+                try {
+                  final obj = jsonDecode(s);
+                  if (compactJson) s = jsonEncode(obj);
+                } catch (_) {
+                  notice('JSON 格式错误');
+                  return;
+                }
+              }
               ws!.add(s);
-              logSocket('→ $s');
+              logSocket(s, event: '发送');
               message.clear();
             }, fill: blue),
           ],

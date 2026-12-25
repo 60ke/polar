@@ -1,3 +1,4 @@
+import 'package:polar/events.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -261,6 +262,66 @@ void main() {
     await t.pumpAndSettle();
     expect(d.history, isEmpty);
     expect(d.busy, false);
+    await t.pumpWidget(const SizedBox());
+  });
+  test(
+    'SSE ignores heartbeat, preserves ID and multi-line data across network chunks',
+    () {
+      const data =
+          ': heartbeat\r\n\r\nid: 8\r\nevent: sample\r\ndata: one\r\ndata:  two\r\n\r\ndata: last\n\ndata: not complete';
+      final feed = EventFeed();
+      for (int i = 1; i <= data.length; i++) {
+        feed.append(data.substring(0, i));
+      }
+      expect(feed.rows, hasLength(2));
+      expect(feed.rows.first['event'], 'sample');
+      expect(feed.rows.first['data'], 'one\n two');
+      expect(feed.rows.last['id'], '8');
+      expect(hexView([0, 255, 10]), '00 ff 0a');
+    },
+  );
+  testWidgets('stream inspector, freeze, resume, narrow frame views', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1440, 900);
+    await t.pumpWidget(const Polar());
+    await t.pumpAndSettle();
+    final d = t.state<Desk>(find.byType(Polar));
+    d.go('WebSocket');
+    d.logSocket('{"a":1}', event: '接收');
+    await t.pumpAndSettle();
+    await t.tap(find.text('暂停显示'));
+    await t.pumpAndSettle();
+    d.logSocket([0, 255], event: '接收');
+    await t.pumpAndSettle();
+    expect(find.text('消息 (1)'), findsOneWidget);
+    await t.tap(find.text('继续显示'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Hex'));
+    await t.pumpAndSettle();
+    expect(find.text('00 ff'), findsOneWidget);
+    for (final size in [
+      const Size(320, 568),
+      const Size(390, 844),
+      const Size(1040, 640),
+    ]) {
+      t.view.physicalSize = size;
+      d.go('WebSocket');
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      d.open({
+        ...req('https://example.test'),
+        'stream': true,
+        'response': 'data: one\n\n',
+      });
+      d.showResponse = true;
+      d.responseTab = 3;
+      d.refresh();
+      await t.pumpAndSettle();
+      expect(find.text('事件 (1)'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
     await t.pumpWidget(const SizedBox());
   });
 }
