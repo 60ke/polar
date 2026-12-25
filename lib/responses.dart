@@ -84,3 +84,33 @@ String responsesEndpoint(String input) {
       )
       .toString();
 }
+
+// Do not execute streamed argument fragments. Only the completed envelope counts.
+Map<String, dynamic> completedResponse(String raw) {
+  if (raw.trimLeft().startsWith('{')) return jsonDecode(raw);
+  for (final frame in raw.split(RegExp(r'\r?\n\r?\n'))) {
+    final data = const LineSplitter()
+        .convert(frame)
+        .where((s) => s.startsWith('data:'))
+        .map((s) => s.substring(5).trimLeft())
+        .join('\n');
+    if (data.isEmpty || data == '[DONE]') continue;
+    final event = jsonDecode(data);
+    final type = event['type'];
+    if ([
+      'response.failed',
+      'response.incomplete',
+      'response.cancelled',
+      'response.refusal.delta',
+      'error',
+    ].contains(type))
+      throw FormatException('模型没有完成请求');
+    if (type == 'response.completed') {
+      final Map<String, dynamic> r = event['response'] ?? {};
+      if ((r['output'] ?? []).isEmpty && r['output_text'] == null)
+        r['output_text'] = responsesText(raw);
+      return r;
+    }
+  }
+  throw FormatException('模型流未结束');
+}

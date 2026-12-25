@@ -33,10 +33,16 @@ Iterable<J> specRequests(Map doc) sync* {
       final operation = op.value as Map;
       final servers =
           operation['servers'] ?? route['servers'] ?? doc['servers'];
+      final schemes = operation['schemes'] ?? doc['schemes'];
+      final scheme = schemes is List && schemes.isNotEmpty
+          ? schemes.first
+          : 'https';
+      if (doc['host'] != null && !['http', 'https'].contains(scheme))
+        throw FormatException('不支持的 Swagger 协议');
       final base = servers is List && servers.isNotEmpty
           ? servers.first['url'] as String
           : doc['host'] != null
-          ? 'https://${doc["host"]}${doc["basePath"] ?? ""}'
+          ? '$scheme://${doc["host"]}${doc["basePath"] ?? ""}'
           : '{{baseUrl}}';
       var url = base.replaceFirst(RegExp(r'/+$'), '') + path;
       final q = <String, String>{}, headers = <String, String>{};

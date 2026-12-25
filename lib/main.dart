@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'agent.dart';
 import 'dart:isolate';
 import 'snippet_targets.dart';
 import 'snippets.dart';
@@ -252,7 +253,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
       );
   }
 
-  Future<void> guard(Future<void> Function() fn) async {
+  Future<void> guard(Future<dynamic> Function() fn) async {
     try {
       await fn();
     } catch (e) {
@@ -277,9 +278,14 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   String snapshotNow() => jsonEncode({
     'saved': saved,
     'envs': envs,
-    'variableFlags': data['variableFlags'] ?? {},
+    'variableFlags': {
+      for (final e in (data['variableFlags'] as Map? ?? {}).entries)
+        if ((e.value as Map).isNotEmpty) e.key: e.value,
+    },
     'env': data['env'],
     'dark': dark,
+    for (final k in ['fontScale', 'proxy', 'proxyEnabled'])
+      if (cfg.containsKey(k)) k: cfg[k],
     'systemTheme': cfg['systemTheme'] == true,
     'tabs': tabs,
     'index': tabs.indexOf(current),
@@ -304,6 +310,13 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
 
     for (final k in ['saved', 'envs', 'env', 'variableFlags']) {
       data[k] = state[k];
+    }
+    for (final k in ['fontScale', 'proxy', 'proxyEnabled']) {
+      if (state.containsKey(k)) {
+        cfg[k] = state[k];
+      } else {
+        cfg.remove(k);
+      }
     }
     cfg['dark'] = state['dark'];
     cfg['systemTheme'] = state['systemTheme'] == true;
@@ -359,14 +372,17 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     go('编辑');
   }
 
-  J draft(J r) => req(
-    r['url'],
-    name: r['name'],
-    group: r['group'],
-    method: r['method'],
-    body: r['body'],
-    headers: Map.from(r['headers']),
-  )..addAll(bodyInfo(r));
+  J draft(J r) =>
+      req(
+          r['url'],
+          name: r['name'],
+          group: r['group'],
+          method: r['method'],
+          body: r['body'],
+          headers: Map.from(r['headers']),
+        )
+        ..addAll(bodyInfo(r))
+        ..addAll(requestOptions(r));
   bool dirty(J r) =>
       r['url'] != '' &&
       !saved.any((a) => jsonEncode(draft(a)) == jsonEncode(draft(r)));
@@ -484,50 +500,165 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     }
   }
 
+  final conversations = <List<J>>[];
+  void newChat() {
+    if (thinking || messages.isEmpty) return;
+    conversations.insert(0, List.of(messages));
+    if (conversations.length > 20) conversations.removeLast();
+    messages.clear();
+    chat.clear();
+    refresh();
+  }
+
+  Future<void> switchChat() async {
+    if (thinking || conversations.isEmpty) return;
+    final selected = await showDialog<int>(
+      context: nav.currentContext!,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('最近对话'),
+        children: [
+          for (final (i, rows) in conversations.indexed)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, i),
+              child: txt(rows.first['q'], lines: 2),
+            ),
+        ],
+      ),
+    );
+    if (selected == null || thinking) return;
+    final target = conversations.removeAt(selected);
+    newChat();
+    messages.addAll(target);
+    refresh();
+  }
+
+  J agentContext() => {
+    'method': current['method'],
+    'path': safeUrl(current['url']).split('?').first,
+    'env': data['env'],
+    'envs': envs.keys.toList(),
+    'queryKeys': current['url']
+        .toString()
+        .split('?')
+        .skip(1)
+        .join()
+        .split('&')
+        .map((v) => v.split('=').first)
+        .toList(),
+    'captureCount': traffic.length,
+    'socketConnected': ws != null,
+    'groupRequests': saved.map((r) => [r['group'], r['name']]).toList(),
+    'historyCount': history.length,
+    'tabNames': tabs.map((e) => e['name']).toList(),
+    'currentTab': tabs.indexOf(current),
+    'status': current['status'],
+    'groups': saved.map((e) => e['group']).toSet().toList(),
+    'requests': saved.map((r) => r['name']).toList(),
+    'historyNames': history.take(80).map((v) => v['name']).toList(),
+    'allowedOperations': labels.keys
+        .where((k) => allowed(cfg, permission(k)))
+        .toList(),
+    'conversation': messages
+        .where((m) => m['endpoint'] == cfg['endpoint'] && m['context'] != null)
+        .take(6)
+        .map((m) => m['context'])
+        .toList()
+        .reversed
+        .toList(),
+  };
+
+  Future<J?> inspectForAgent(String scope) async {
+    if (!allowed(cfg, '生成与编辑') ||
+        scope == 'capture' && !allowed(cfg, '浏览器抓包') ||
+        scope == 'variables' && !allowed(cfg, '管理环境'))
+      throw FormatException('读取权限未开启');
+    final safe = stripped(current);
+    final J content = switch (scope) {
+      'query' => {'query': queryParts(safe['url'])},
+      'request' => safe,
+      'response' => {
+        'status': current['status'],
+        'body': redactedBody(current['response'] ?? ''),
+        'headers': clean(current['responseHeaders'] ?? {}),
+      },
+      'variables' => {
+        'env': data['env'],
+        'values': {
+          for (final e in activeVars.entries)
+            if (!masked(data, data['env'], e.key)) e.key: e.value,
+        },
+      },
+      'history' => {
+        'items': [
+          for (final h in history.take(10))
+            {
+              'body': redactedBody(h['body'] ?? ''),
+              'name': h['name'],
+              'status': h['status'],
+              'method': h['method'],
+              'url': safeUrl(h['url']),
+            },
+        ],
+      },
+      'capture' => {
+        'items': [
+          for (final h in traffic.take(10))
+            {
+              'method': h['method'],
+              'status': h['status'],
+              'url': safeUrl(h['url']),
+            },
+        ],
+      },
+      _ => throw FormatException('未知读取范围'),
+    };
+    final raw = jsonEncode(content);
+    final J bounded = raw.length <= 16000
+        ? content
+        : {'truncated': true, 'excerpt': raw.substring(0, 16000)};
+    if (await ask('将以下数据发送给模型？', pretty(bounded), confirm: true) == null)
+      return null;
+    return bounded;
+  }
+
   Future<void> generate(TextEditingController c) async {
     final q = c.text.trim();
     pendingPaste?.cancel();
     promptLength = 0;
-    if (q == '' || thinking) return;
+    if (q.isEmpty || thinking) return;
     thinking = true;
     refresh();
-    try {
-      final direct = isCurlCommand(q) || RegExp('^https?://').hasMatch(q);
-      final snapshot = snapshotNow();
+    final direct = isCurlCommand(q) || isUrlInput(q);
+    final local = direct || ((cfg['model'] ?? '') as String).trim().isEmpty;
+    final config = snapshotCopy(cfg);
+    final key = keyValue;
+    final notes = <String>[];
+    String? localCode;
+    bool partial = false;
+    var checkpoint = snapshotNow(), oldConfig = jsonEncode(cfg);
+    var oldHistory = List.of(history);
+    var originalSession = capture;
+    var originalSocket = ws;
+    var records = traffic.map(snapshotCopy).toList();
+    void validate() {
+      if (!mounted ||
+          busy ||
+          checkpoint != snapshotNow() ||
+          keyValue != key ||
+          jsonEncode(cfg) != oldConfig)
+        throw Exception('请求、环境或配置已变化，已停止');
+    }
+
+    Future<J?> execute(List<J> actions) async {
+      validate();
+      final snapshot = checkpoint;
       final J original = jsonDecode(snapshot);
-      final records = traffic.map(snapshotCopy).toList();
-      final originalSession = capture;
-      final originalSocket = ws;
-      final oldConfig = jsonEncode(cfg);
-      final oldHistory = List.of(history);
-      var actions = await plan(q, cfg, keyValue, {
-        'method': current['method'],
-        'path': safeUrl(current['url']).split('?').first,
-        'env': data['env'],
-        'envs': envs.keys.toList(),
-        'queryKeys': current['url']
-            .toString()
-            .split('?')
-            .skip(1)
-            .join()
-            .split('&')
-            .map((v) => v.split('=').first)
-            .toList(),
-        'captureCount': traffic.length,
-        'socketConnected': ws != null,
-        'groupRequests': saved.map((r) => [r['group'], r['name']]).toList(),
-        'historyCount': history.length,
-        'tabNames': tabs.map((e) => e['name']).toList(),
-        'currentTab': tabs.indexOf(current),
-        'status': current['status'],
-        'groups': saved.map((e) => e['group']).toSet().toList(),
-        'requests': saved.map((r) => r['name']).toList(),
-      });
       if (actions.isEmpty) throw Exception('没有可执行操作');
       if (actions.length != 1 ||
           !['reply', 'create'].contains(actions.first['op'])) {
         final accepted = await review(actions, original, records);
-        if (accepted == null) return;
+        if (accepted == null) return null;
+        if (accepted.length != actions.length) partial = true;
         actions = accepted;
       }
       final proposal = Proposed(
@@ -542,7 +673,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
       final effect = proposal.effects.firstOrNull;
       if (effect?['op'] == 'startCapture' &&
           await ask('确认打开独立浏览器并访问', effect!['url'], confirm: true) == null)
-        return;
+        return null;
       if (effect?['op'] == 'send') {
         final J request = next['tabs'][next['index']];
         if (kind(request) == "binary" ||
@@ -553,7 +684,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
         final command = asCurl(
           resolvedRequest(request, effectiveVariables(next)),
         );
-        if (await ask('确认发送请求', command, confirm: true) == null) return;
+        if (await ask('确认发送请求', command, confirm: true) == null) return null;
       }
       if ([
             'sendSocket',
@@ -586,6 +717,8 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
         undo = effect == null ? snapshot : null;
         undoGuard = undo == null ? null : guardState();
       }
+      String? detail;
+      bool ok = true;
       switch (effect?['op']) {
         case 'startProxy':
           if (capture != null) throw Exception('请先停止已有抓包');
@@ -595,7 +728,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
                 confirm: true,
               ) ==
               null)
-            return;
+            return null;
           proxyMode = true;
           hosts.text = effect['hosts'];
           proxyPort.text = effect['port'].toString();
@@ -608,11 +741,13 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
           );
           refresh();
           await runSelection(reviewed: true);
+          detail = queueStatus;
+          ok = !cancelQueue && queueStatus.endsWith('· 0 个失败');
         case 'connectSocket':
           if (ws != null) throw Exception('请先断开当前连接');
           if (await ask('确认连接 WebSocket', effect!['url'], confirm: true) ==
               null)
-            return;
+            return null;
           wsUrl.text = effect['url'];
           go('WebSocket');
           await toggleSocket();
@@ -624,10 +759,10 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
           final value = expand(effect!['text'], activeVars);
           if (value.contains('{{')) throw FormatException('存在未解析变量');
           if (await ask('发送到当前 WebSocket', value, confirm: true) == null)
-            return;
+            return null;
           if (originalSocket == null || !identical(ws, originalSocket))
             throw Exception('连接已断开');
-          originalSocket.add(value);
+          originalSocket!.add(value);
           logSocket(value, event: '发送');
           go('WebSocket');
         case 'selectStream':
@@ -664,60 +799,146 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
             ..addAll([history[effect!['left']], history[effect['right']]]);
           diff();
         case 'exportHar':
-          await exportDocument('polar.har', har(records));
+          final detailed = effect!['includeRequest'] == true;
+          if (detailed &&
+              await ask(
+                    '导出脱敏请求详情？',
+                    '包含查询参数、请求头和请求正文，可能仍含私人信息。仅导出到本地文件。',
+                    confirm: true,
+                  ) ==
+                  null)
+            return null;
+          if (!await exportDocument(
+            'polar.har',
+            detailed ? replayHar(records) : har(records),
+          ))
+            return null;
         case 'exportCollection':
-          await exportDocument(
-            'polar-requests.json',
-            pretty(saved.map((r) => stripped(r)).toList()),
-          );
+          final rows = saved.cast<J>().map(stripped).toList();
+          final postman = effect!['format'] == 'postman';
+          if (!await exportDocument(
+            postman ? 'polar.postman_collection.json' : 'polar-requests.json',
+            postman ? postmanCollection(rows) : pretty(rows),
+          ))
+            return null;
+          detail = postman ? 'Postman Collection v2.1' : 'Polar JSON';
         case 'backup':
         case 'restoreBackup':
           go('设置');
           section = 2;
-          await transfer(
+          if (!await transfer(
             restore: effect!['op'] == 'restoreBackup',
             cloud: false,
             reviewed: true,
-          );
+          ))
+            return null;
         case 'send':
           go('编辑');
           address.text = current['url'];
+          final targetRequest = current;
           await runRequest();
+          final status = targetRequest['status'] ?? 0;
+          ok = status >= 200 && status < 400;
+          detail = status == 0
+              ? '发送失败或已中止'
+              : 'HTTP $status · ${targetRequest["size"] ?? 0} B';
         case 'startCapture':
           target.text = effect!['url'];
           await startCapture(browserOnly: true);
+        case 'generateCode':
+          final language = requiredText(effect!, 'target');
+          final chosen = snippetTargets.keys
+              .where((v) => v.toLowerCase() == language.toLowerCase())
+              .firstOrNull;
+          if (chosen == null || current['url'] == '')
+            throw FormatException('请指定有效的代码目标和请求');
+          final data = jsonEncode(snippetRequest(current));
+          if (data.length > 512 * 1024) throw FormatException('请求过大');
+          final code = await _renderCode(
+            await rootBundle.loadString('assets/snippets.js'),
+            data,
+            chosen,
+            snippetIndent,
+          );
+          if (code.isEmpty) throw FormatException('没有生成代码');
+          snippetTarget = chosen;
+          localCode = code;
+          detail = chosen;
         case 'stopCapture':
+          if (capture == null) throw Exception('没有活动的抓包会话');
           final old = capture;
           capture = null;
           await old?.stop();
       }
-      messages.insert(0, {
-        'q': direct ? '已导入请求' : q,
-        'text': actions
-            .map(
-              (e) =>
-                  e['text'] ??
-                  switch (e['op']) {
-                    'create' => '已生成 ${e['method'] ?? 'GET'} 请求',
-                    'renameEnv' || 'renameGroup' => '${e['from']} → ${e['to']}',
-                    'save' => '已保存',
-                    'update' || 'setQuery' => '已更新请求',
-                    'setEnv' => '已修改环境',
-                    'deleteRequest' => '已删除请求',
-                    'send' => '发送步骤结束',
-                    _ => e['op'],
-                  },
-            )
-            .join(' · '),
-      });
-      c.clear();
+
+      final names = actions
+          .map((e) => e['op'] == 'reply' ? e['text'] : labels[e['op']])
+          .join(' · ');
+      notes.add(detail == null ? names : '$names · $detail');
       persist(retainUndo: true);
+      checkpoint = snapshotNow();
+      oldConfig = jsonEncode(cfg);
+      oldHistory = List.of(history);
+      originalSession = capture;
+      originalSocket = ws;
+      records = traffic.map(snapshotCopy).toList();
+      if (partial) return null;
+      return {
+        'ok': ok,
+        'applied': ok ? actions.map((e) => e['op']).toList() : [],
+        'result': detail,
+        'saved': actions.any((a) => a['op'] == 'save'),
+        'activeEnvironment': data['env'],
+        'method': current['method'],
+        'status': current['status'],
+      };
+    }
+
+    String? summary;
+    try {
+      if (local) {
+        final actions = await plan(q, config, key, agentContext());
+        await execute(actions);
+      } else {
+        summary = await runAgent(q, config, key, agentContext(), execute, (
+          scope,
+        ) async {
+          validate();
+          final result = await inspectForAgent(scope);
+          validate();
+          return result;
+        });
+      }
+      if (summary == null && notes.isEmpty) {
+        notice('已取消，未执行操作');
+        return;
+      }
     } catch (e) {
       notice(e);
+      if (notes.isEmpty) return;
+      notes.add('后续操作未完成 · $e');
     } finally {
       thinking = false;
       refresh();
     }
+    if (partial) notes.add('其余步骤已取消');
+    final text = [
+      if (local && !direct) '本地命令',
+      if (notes.isEmpty && summary != null) '仅回复，未执行操作',
+      ...notes,
+      if (localCode != null) localCode!,
+      if (summary != null && summary.isNotEmpty) summary,
+    ].join('\n');
+    messages.insert(0, {
+      'q': direct ? '已导入请求' : q,
+      'text': text,
+      if (!local) ...{
+        'endpoint': config['endpoint'],
+        'context': {'user': q, 'outcome': notes.join(' · ')},
+      },
+    });
+    if (c.text.trim() == q) c.clear();
+    refresh();
   }
 
   @override

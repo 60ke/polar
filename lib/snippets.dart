@@ -17,7 +17,8 @@ J snippetRequest(J r) {
     'url': r['url'],
     'method': r['method'],
     'header': [
-      for (final e in headers.entries) {'key': e.key, 'value': e.value},
+      for (final e in headerEntries({...r, 'headers': headers}))
+        {'key': e.key, 'value': e.value},
     ],
     if (mode == 'raw') 'body': {'mode': 'raw', 'raw': r['body']},
     if (mode == 'binary')

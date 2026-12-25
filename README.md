@@ -1,4 +1,4 @@
-# Polar 0.4.0 · Flutter API 客户端
+# Polar 0.5.0 · Flutter API 客户端
 
 桌面端默认展开右侧 Polar AI。首页支持自然语言生成、粘贴完整 cURL 自动导入、直接新建 HTTP 请求、WebSocket 和浏览器抓包。生成后使用常规编辑器，生成或导入不会自动发出请求。窄屏下用底部导航切换请求、抓包、AI 和设置。
 
@@ -12,11 +12,15 @@ Linux x64 解压后在 bundle 目录运行 ./polar，保留同级 data 和 lib�
 flutter pub get
 dart analyze
 flutter test
-dart test/live.dart
-dart test/redirect_live.dart
-dart test/trust_live.dart
+tool/linux/isolated.sh dart test/live.dart
+tool/linux/isolated.sh dart test/redirect_live.dart
+tool/linux/isolated.sh dart test/trust_live.dart
+flutter build linux --debug --no-pub -t test/desktop_agent.dart
+tool/linux/isolated.sh build/linux/x64/debug/bundle/polar
 flutter build linux --release
 ```
+
+Linux 测试入口需要 Xvfb、xauth 和 dbus-run-session。它使用独立 HOME、显示器和无服务激活目录的私有总线，不连接日常桌面或钱包。桌面回归用本机模型协议服务和测试文件选择器，使用回环端口 18765、18766。
 
 Dart 集成测试使用本地 HTTP、SSE、WebSocket、模型协议模拟服务和已安装的 Google Chrome 及 OpenSSL 1.1.1 以上版本。五平台构建记录见 [Actions](https://github.com/60ke/polar/actions)。iOS 构建未签名，Android 仅供测试。Android 导出走系统文件选择器，iOS 导出到应用文稿目录。
 
@@ -34,9 +38,11 @@ Dart 集成测试使用本地 HTTP、SSE、WebSocket、模型协议模拟服务�
 
 ## AI 操作
 
-在设置的 AI 服务页输入完整接口地址、模型 ID 和本次会话密钥。支持 Responses、OpenAI 兼容、Claude 和 Ollama 的 OpenAI 兼容接口。配置模型后，自然语言指令由模型生成操作，支持 JSON 操作数组和单条 cURL。直接粘贴 cURL 或 URL 时在本地解析。未配置模型时支持 cURL、URL、带明确网址的简单指令和部分环境改名指令。
+在设置的 AI 服务页输入完整接口地址、模型 ID 和本次会话密钥。支持 Responses、OpenAI 兼容、Claude 和 Ollama 的 OpenAI 兼容接口。配置模型后，使用原生工具调用。模型通过 inspect 申请读取数据，通过 execute 提交有序操作，接收执行回执并决定下一步。普通回复中的 JSON 或 cURL 不会自动执行。模型须支持对应接口的工具调用。每轮任务最多 9 次模型请求和 12 次工具调用。失败后禁止模型自动重试，取消后终止执行。直接粘贴 cURL 或 URL 时在本地解析。未配置模型时支持 cURL、URL、带明确网址的简单指令和部分环境改名指令。
 
 可尝试“创建 GET https://example.org 并保存到演示集合”“把当前请求的 pageSize 改为 50”“复制 dev 环境为 qa 并切换过去”。模型默认只能使用已开启的操作类别。请求发送、删除、抓包和文件操作需手动授权。可逐项审查操作，发送请求和打开独立浏览器另有确认。撤销仅覆盖最近一次本地修改，不会撤回网络或文件操作。AI 无法指定文件路径、执行 shell、修改自己的权限或获取本机密钥。
+
+在右侧加号上右键或长按可切换本次运行中的最近 20 个对话。仅向同一接口发送当前对话最近 6 次指令和操作摘要。读取参数值、请求正文、响应、历史、变量和抓包数据时，先预览脱敏结果并确认，单次最多 16000 字符。
 
 指令、路径、参数名、请求与环境名称、标签名、状态码和记录数量等上下文会发给配置的模型。不要在指令、路径或名称中放入私密数据。
 
@@ -46,7 +52,7 @@ Dart 集成测试使用本地 HTTP、SSE、WebSocket、模型协议模拟服务�
 
 本机 HTTP 代理只绑定 127.0.0.1。填写端口和允许的目标主机，然后将同一设备上的测试客户端指向该端口。不修改系统代理。未经允许的目标会被拒绝。HTTP 明文转发保留最多 256 KiB 请求体和 512 KiB 未压缩文本响应。HTTPS CONNECT 只显示隧道连接，不解密。暂停只停止记录，停止会终止连接。该模式独立直连目标，不能作为局域网开放代理。
 
-记录上限 150 条，支持按方法、状态和路径筛选。捕获的文本可能包含隐私。HAR 导出只含请求元数据，省略查询参数、请求头、正文及 CONNECT 隧道。
+记录上限 150 条，支持按方法、状态和路径筛选。捕获的文本可能包含隐私。默认 HAR 只含请求元数据。向 AI 明确要求导出可重放的 HAR，确认后可额外保留脱敏查询、请求头和文本请求体。不会导出响应正文及 CONNECT 隧道。
 
 ## 数据和备份
 
@@ -71,9 +77,9 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 
 从 Actions 下载 polar-linux 并解压，进入版本目录运行 `sha256sum -c SHA256SUMS` 核对文件。三种格式任选其一，建议使用带 GTK 3 和 glibc 2.38 或更高版本的现代 Linux 桌面。
 
-- 单文件版运行 `chmod +x Polar-0.4.5-linux-x86_64 && ./Polar-0.4.5-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
-- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.5-1_amd64.deb`。
-- Fedora 运行 `sudo dnf install ./polar-0.4.5-1.x86_64.rpm`。
+- 单文件版运行 `chmod +x Polar-0.5.0-linux-x86_64 && ./Polar-0.5.0-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
+- Debian / Ubuntu 运行 `sudo apt install ./polar_0.5.0-1_amd64.deb`。
+- Fedora 运行 `sudo dnf install ./polar-0.5.0-1.x86_64.rpm`。
 
 安装后可从应用菜单或终端运行 `polar`。打包需 Go 1.23+、zip、dpkg-deb 和 rpmbuild。先构建 Flutter Linux release，运行 `tool/linux/package.sh`，产物位于 build/dist/版本号。用 `xvfb-run -a tool/linux/check.sh` 校验并启动三种产物，测试还需要 xdotool、desktop-file-utils、rpm2cpio 和 cpio。
 

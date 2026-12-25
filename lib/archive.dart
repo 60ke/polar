@@ -215,6 +215,16 @@ J stripped(J r) {
     for (final e in (r['headers'] as Map).entries)
       if (keep(e.key, e.value)) e.key: e.value,
   };
+  row.remove('response');
+  if (r['body'] is String && r['body'] != '')
+    row['body'] = redactedBody(r['body']);
+  for (final k in ['offHeaders', 'offQuery', 'extraHeaders']) {
+    if (r[k] != null)
+      row[k] = [
+        for (final e in r[k])
+          if (keep(e['key'], e['value'])) e,
+      ];
+  }
   if (r['fields'] is List)
     row['fields'] = [
       for (final field in r['fields'])
@@ -289,3 +299,31 @@ J archiveData(J data, Set<String> scope, {bool redact = true}) {
   if (scope.contains('外观')) result['dark'] = data['config']['dark'] == true;
   return result;
 }
+
+String redactedBody(String value) {
+  dynamic scrub(dynamic obj) {
+    if (obj is List) return obj.map(scrub).toList();
+    if (obj is Map)
+      return {
+        for (final e in obj.entries)
+          e.key: secret(e.key) ? '••••' : scrub(e.value),
+      };
+    return obj;
+  }
+
+  try {
+    return jsonEncode(scrub(jsonDecode(value)));
+  } on FormatException {
+    return value.replaceAllMapped(
+      RegExp(
+        r'((?:token|authorization|password|secret|api[-_]?key|cookie|session)\s*[:=]\s*)[^&\n]*',
+        caseSensitive: false,
+      ),
+      (m) => '${m[1]}••••',
+    );
+  }
+}
+
+// Detailed HAR is local, opt-in and excludes responses and credentials.
+String replayHar(List<J> rows) =>
+    har(rows.map(stripped).toList(), includeRequest: true);

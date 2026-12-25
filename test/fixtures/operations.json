@@ -1,0 +1,293 @@
+{
+  "create": [
+    "创建名为 tasks 的 POST https://example.test/tasks，JSON 内容 title 为 demo",
+    {
+      "url": "https://example.test/tasks",
+      "method": "POST",
+      "name": "tasks",
+      "body": "{\"title\":\"demo\"}"
+    }
+  ],
+  "update": [
+    "把当前请求方法改成 PATCH，保留其他字段",
+    {
+      "method": "PATCH"
+    }
+  ],
+  "setQuery": [
+    "把当前请求 page 改为 7，保留其它参数",
+    {
+      "values": {
+        "page": "7"
+      }
+    }
+  ],
+  "removeQuery": [
+    "移除当前请求查询参数 page",
+    {
+      "key": "page"
+    }
+  ],
+  "setHeaders": [
+    "当前请求增加 X-Mode 请求头，值为 audit",
+    {
+      "values": {
+        "X-Mode": "audit"
+      }
+    }
+  ],
+  "removeHeader": [
+    "删掉当前请求头 X-Old",
+    {
+      "key": "X-Old"
+    }
+  ],
+  "importCurl": [
+    "导入这条命令 curl -X PUT https://example.test/item",
+    {
+      "text": "curl -X PUT https://example.test/item"
+    }
+  ],
+  "save": [
+    "将当前请求保存到集合",
+    {}
+  ],
+  "select": [
+    "打开 Demo 集合的 Orders 请求",
+    {
+      "name": "Orders",
+      "group": "Demo"
+    }
+  ],
+  "moveRequest": [
+    "把 Demo 集合的 Orders 请求移动到 Archive 集合",
+    {
+      "name": "Orders",
+      "group": "Demo",
+      "toGroup": "Archive"
+    }
+  ],
+  "duplicateRequest": [
+    "在 Demo 集合中复制 Orders 请求，副本名为 Copy",
+    {
+      "name": "Orders",
+      "group": "Demo",
+      "toName": "Copy"
+    }
+  ],
+  "deleteRequest": [
+    "删除 Demo 集合的 Orders 请求",
+    {
+      "name": "Orders",
+      "group": "Demo"
+    }
+  ],
+  "renameGroup": [
+    "把集合 Demo 重命名为 NewDemo",
+    {
+      "from": "Demo",
+      "to": "NewDemo"
+    }
+  ],
+  "setEnv": [
+    "把 dev 环境变量 limit 设为 30",
+    {
+      "name": "dev",
+      "values": {
+        "limit": "30"
+      }
+    }
+  ],
+  "switchEnv": [
+    "切换到 qa 环境",
+    {
+      "name": "qa"
+    }
+  ],
+  "cloneEnv": [
+    "复制 dev 环境为 staging",
+    {
+      "from": "dev",
+      "to": "staging"
+    }
+  ],
+  "renameEnv": [
+    "将 dev 环境改名为 local",
+    {
+      "from": "dev",
+      "to": "local"
+    }
+  ],
+  "deleteEnv": [
+    "删除 qa 环境",
+    {
+      "name": "qa"
+    }
+  ],
+  "renameVar": [
+    "将 dev 环境中的变量 limit 改名为 count",
+    {
+      "name": "dev",
+      "key": "limit",
+      "to": "count"
+    }
+  ],
+  "enableVar": [
+    "禁用 dev 环境变量 limit",
+    {
+      "name": "dev",
+      "key": "limit",
+      "enabled": false
+    }
+  ],
+  "removeVar": [
+    "删除 dev 环境变量 limit",
+    {
+      "name": "dev",
+      "key": "limit"
+    }
+  ],
+  "switchTab": [
+    "切换到第一个请求标签页",
+    {
+      "index": 0
+    }
+  ],
+  "closeTab": [
+    "关闭第二个请求标签页",
+    {
+      "index": 1
+    }
+  ],
+  "openHistory": [
+    "打开最近一条历史记录",
+    {
+      "index": 0
+    }
+  ],
+  "favorite": [
+    "收藏历史记录中名为 Orders 的请求",
+    {
+      "name": "Orders"
+    }
+  ],
+  "setTheme": [
+    "切换到深色主题",
+    {
+      "dark": true
+    }
+  ],
+  "open": [
+    "打开环境页面",
+    {
+      "page": "环境"
+    }
+  ],
+  "reply": [
+    "仅回复文字 OK，不执行操作",
+    {
+      "text": "OK"
+    }
+  ],
+  "configure": [
+    "打开网络与证书设置",
+    {
+      "section": "网络与证书"
+    }
+  ],
+  "compare": [
+    "对比最近两条历史响应",
+    {
+      "left": 0,
+      "right": 1
+    }
+  ],
+  "send": [
+    "发送当前请求",
+    {}
+  ],
+  "runGroup": [
+    "顺序运行 Demo 集合中的所有请求",
+    {
+      "group": "Demo"
+    }
+  ],
+  "prepareSocket": [
+    "准备 WebSocket ws://127.0.0.1:18765/ws，预填 hello，不要连接",
+    {
+      "url": "ws://127.0.0.1:18765/ws",
+      "text": "hello"
+    }
+  ],
+  "connectSocket": [
+    "连接 WebSocket ws://127.0.0.1:18765/ws",
+    {
+      "url": "ws://127.0.0.1:18765/ws"
+    }
+  ],
+  "sendSocket": [
+    "通过已连接的 WebSocket 发送 hello",
+    {
+      "text": "hello"
+    }
+  ],
+  "disconnectSocket": [
+    "断开当前 WebSocket 连接",
+    {}
+  ],
+  "selectStream": [
+    "查看当前请求的 SSE 事件流",
+    {}
+  ],
+  "startCapture": [
+    "启动独立浏览器抓包并访问 http://127.0.0.1:18765/",
+    {
+      "url": "http://127.0.0.1:18765/"
+    }
+  ],
+  "startProxy": [
+    "启动本机抓包代理，端口 18766，仅允许主机 127.0.0.1",
+    {
+      "hosts": "127.0.0.1",
+      "port": 18766
+    }
+  ],
+  "pauseCapture": [
+    "暂停抓包",
+    {
+      "paused": true
+    }
+  ],
+  "filterCapture": [
+    "按 orders 筛选抓包记录",
+    {
+      "text": "orders"
+    }
+  ],
+  "useCapture": [
+    "把最新抓包记录转为请求",
+    {
+      "index": 0
+    }
+  ],
+  "stopCapture": [
+    "停止当前抓包",
+    {}
+  ],
+  "exportHar": [
+    "把抓包记录导出为 HAR 文件",
+    {}
+  ],
+  "exportCollection": [
+    "将所有集合导出为文件",
+    {}
+  ],
+  "backup": [
+    "将本地数据做加密备份到文件",
+    {}
+  ],
+  "restoreBackup": [
+    "从本地加密备份文件恢复数据",
+    {}
+  ]
+}

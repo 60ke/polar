@@ -426,14 +426,10 @@ extension Screens on Desk {
             Expanded(child: txt('Polar AI', bold: true, size: 16)),
             if (page == '编辑')
               btn('', () => openCode(current), icon: Icons.code, tip: '生成代码'),
-            btn(
-              '',
-              () {
-                messages.clear();
-                refresh();
-              },
-              icon: Icons.add,
-              tip: '新对话',
+            GestureDetector(
+              onLongPress: switchChat,
+              onSecondaryTap: switchChat,
+              child: btn('', newChat, icon: Icons.add, tip: '新对话 · 右键或长按切换'),
             ),
             btn(
               '',
@@ -448,7 +444,7 @@ extension Screens on Desk {
           ],
         ),
         const SizedBox(height: 15),
-        txt('最近任务', bold: true),
+        txt(messages.isEmpty ? '快捷操作' : '最近任务', bold: true),
         const SizedBox(height: 7),
         Expanded(
           child: ListView(
@@ -483,22 +479,11 @@ extension Screens on Desk {
                     icon: Icons.tune,
                     color: blue,
                   ),
-                for (final hint in [
-                  '生成 GET https://example.org',
-                  '将本地开发环境改名为 dev',
-                ])
-                  InkWell(
-                    onTap: () => chat.text = hint,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Icon(Icons.north_west, size: 14, color: muted),
-                          const SizedBox(width: 8),
-                          Expanded(child: txt(hint, lines: 2, size: 12)),
-                        ],
-                      ),
-                    ),
+                for (final row in history.take(3))
+                  btn(
+                    '${row["method"]}  ${row["name"]}',
+                    () => open(draft(row)),
+                    icon: Icons.history,
                   ),
               ],
               for (final r in messages) ...[

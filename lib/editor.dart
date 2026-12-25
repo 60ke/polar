@@ -113,10 +113,14 @@ extension Editor on Desk {
       (k) => k.toLowerCase() == 'authorization',
       orElse: () => 'Authorization',
     );
+    final apiKey = h.keys.firstWhere(
+      (k) => k.toLowerCase() == 'x-api-key',
+      orElse: () => 'X-API-Key',
+    );
     final raw = h[authKey] ?? '';
     final mode =
         r['authMode'] ??
-        (h.containsKey('X-API-Key')
+        (h.containsKey(apiKey)
             ? 'API Key'
             : raw.startsWith('Basic ')
             ? 'Basic'
@@ -131,8 +135,17 @@ extension Editor on Desk {
         tools([
           pick(mode, ['无认证', 'Bearer', 'Basic', 'API Key', '自定义'], (v) {
             r['authMode'] = v;
-            h.remove(authKey);
-            if (v != 'API Key') h.remove('X-API-Key');
+            if (mode == v && v != '无认证') return;
+            h.removeWhere(
+              (k, _) =>
+                  ['authorization', 'x-api-key'].contains(k.toLowerCase()),
+            );
+            (r['extraHeaders'] as List?)?.removeWhere(
+              (x) => [
+                'authorization',
+                'x-api-key',
+              ].contains(x['key'].toLowerCase()),
+            );
             refresh();
           }),
         ]),
@@ -158,13 +171,13 @@ extension Editor on Desk {
                   : 'Authorization',
               key: ValueKey(mode),
               value: mode == 'API Key'
-                  ? h['X-API-Key'] ?? ''
+                  ? h[apiKey] ?? ''
                   : mode == 'Bearer'
                   ? raw.replaceFirst('Bearer ', '')
                   : raw,
               obscure: true,
               changed: (v) {
-                final key = mode == 'API Key' ? 'X-API-Key' : authKey;
+                final key = mode == 'API Key' ? apiKey : authKey;
                 if (v.isEmpty) {
                   h.remove(key);
                 } else {
@@ -184,7 +197,7 @@ extension Editor on Desk {
     final entries = <MapEntry<String, String>>[];
     final parts = queryParts(url);
     if (header) {
-      entries.addAll(Map<String, String>.from(r['headers']).entries);
+      entries.addAll(headerEntries(r));
     } else {
       try {
         for (final item in parts) {
@@ -199,10 +212,17 @@ extension Editor on Desk {
         return txt('请检查 URL 中的百分号编码', color: orange);
       }
     }
-    final List disabled = r[header ? 'offHeaders' : 'offQuery'] ??= <J>[];
+    final offKey = header ? 'offHeaders' : 'offQuery';
+    final List disabled = r[offKey] ?? <J>[];
     void commit() {
+      if (disabled.isEmpty) {
+        r.remove(offKey);
+      } else {
+        r[offKey] = disabled;
+      }
       if (header) {
-        r['headers'] = Map.fromEntries(entries);
+        r.remove('authMode');
+        setHeaderEntries(r, entries);
       } else {
         address.text = withParts(url, parts);
         r['url'] = address.text;
@@ -212,6 +232,7 @@ extension Editor on Desk {
 
     bool duplicate(String name, int? except) =>
         header &&
+        singleHeader(name) &&
         entries.indexed.any(
           (e) => e.$1 != except && e.$2.key.toLowerCase() == name.toLowerCase(),
         );
@@ -956,7 +977,14 @@ extension Editor on Desk {
               ]),
               tools([
                 txt('界面字号'),
-                for (final e in {'小': 0.94, '标准': 1.0, '大': 1.1}.entries)
+                for (final e in {
+                  '小': 0.94,
+                  '标准': 1.0,
+                  '大': 1.1,
+                  if (![null, 0.94, 1.0, 1.1].contains(cfg['fontScale']))
+                    '${(cfg['fontScale'] * 13).round()} px':
+                        cfg['fontScale'] as double,
+                }.entries)
                   btn(e.key, () {
                     cfg['fontScale'] = e.value;
                     persist();
@@ -1024,6 +1052,7 @@ extension Editor on Desk {
                 '删除请求',
                 '删除环境与变量',
                 '文件操作',
+                '修改网络设置',
               ])
                 SwitchListTile(
                   title: txt(label),

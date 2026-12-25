@@ -1,6 +1,6 @@
 import 'openapi.dart';
 import 'bodies.dart';
-import 'responses.dart';
+import 'agent.dart' show runAgent;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -117,6 +117,8 @@ J curl(String raw) {
     throw FormatException('请输入完整 cURL 或 URL');
   var url = '', method = '', body = '';
   final h = <String, String>{};
+  final repeated = <J>[];
+  bool getQuery = false, head = false;
   final cookies = <String>[];
   final fields = <J>[];
   String? mode;
@@ -127,7 +129,32 @@ J curl(String raw) {
       return tokens[i];
     }
 
-    if (v == '-X' || v == '--request') {
+    if (v == '-G' || v == '--get') {
+      getQuery = true;
+    } else if (v == '-I' || v == '--head') {
+      head = true;
+    } else if (v == '-u' ||
+        v == '--user' ||
+        v.startsWith('--user=') ||
+        v.startsWith('-u')) {
+      final value = v == '-u' || v == '--user'
+          ? next()
+          : v.startsWith('--user=')
+          ? v.substring(7)
+          : v.substring(2);
+      if (!value.contains(':')) throw FormatException('请提供用户名和密码');
+      h['Authorization'] = 'Basic ' + base64Encode(utf8.encode(value));
+    } else if (v == '--data-urlencode' || v.startsWith('--data-urlencode=')) {
+      if (mode != null && mode != 'raw') throw FormatException('不能混用不同请求体');
+      final value = v == '--data-urlencode' ? next() : v.substring(17);
+      final i = value.indexOf('=');
+      if (i < 0 && value.contains('@')) throw FormatException('不读取本地文件');
+      final encoded =
+          (i > 0 ? value.substring(0, i + 1) : '') +
+          Uri.encodeComponent(value.substring(i + 1));
+      body = mode == null ? encoded : '$body&$encoded';
+      mode = 'raw';
+    } else if (v == '-X' || v == '--request') {
       method = next().toUpperCase();
     } else if (v.startsWith('-X')) {
       method = v.substring(2).toUpperCase();
@@ -144,7 +171,7 @@ J curl(String raw) {
       if (name.toLowerCase() == 'cookie') {
         if (value.isNotEmpty) cookies.add(value);
       } else {
-        h[name] = value;
+        appendHeader(h, repeated, name, value);
       }
     } else if (v.startsWith('-b') ||
         v == '--cookie' ||
@@ -225,6 +252,14 @@ J curl(String raw) {
   }
   if (method.isNotEmpty && !verbs.contains(method))
     throw FormatException('不支持该请求方法');
+  if (getQuery && mode != null) {
+    if (mode != 'raw') throw FormatException('GET 查询仅支持文本参数');
+    url = withParts(url, [...queryParts(url), ...body.split('&')]);
+    mode = null;
+    body = '';
+  }
+  if (head && mode != null) throw FormatException('HEAD 不支持请求体');
+  if (head && method.isEmpty) method = 'HEAD';
   if (mode == 'raw' &&
       h.entries.any(
         (e) =>
@@ -242,6 +277,7 @@ J curl(String raw) {
     headers: h,
     body: body,
   )..addAll({
+    if (repeated.isNotEmpty) 'extraHeaders': repeated,
     if (mode != null && mode != 'raw') ...{'bodyType': mode, 'fields': fields},
   });
 }
@@ -257,7 +293,8 @@ String asCurl(J r) {
   String quote(String a) => "'${a.replaceAll("'", "'\\''")}'";
   return [
     'curl -X ${r['method']} ${quote(r['url'])}',
-    for (var e in headers.entries) '-H ${quote('${e.key}: ${e.value}')}',
+    for (var e in headerEntries({...r, 'headers': headers}))
+      '-H ${quote('${e.key}: ${e.value}')}',
     if (kind(r) == 'raw') '--data-raw ${quote(r['body'])}',
     if (kind(r) == 'x-www-form-urlencoded')
       '--data-raw ${quote(encodeFields(fieldsOf(r), {}))}',
@@ -292,11 +329,12 @@ Future<J> send(
     final content = payload(r, vars, files);
     final out = await c.openUrl(r['method'], u);
     out.followRedirects = false;
-    (r['headers'] as Map).forEach((k, v) {
+    for (final entry in headerEntries(r)) {
+      final k = entry.key, v = entry.value;
       if (k != '' &&
           !['content-length', 'transfer-encoding'].contains(k.toLowerCase()))
-        out.headers.set(k, expand(v, vars));
-    });
+        out.headers.add(k, expand(v, vars));
+    }
     if (content.type != null) out.headers.set('Content-Type', content.type!);
     if (kind(r) != 'none') {
       out.headers.contentType ??= ContentType.json;
@@ -375,13 +413,16 @@ List<J> decodePlan(String text) {
 }
 
 Future<List<J>> plan(String prompt, J config, String key, J current) async {
-  if (isCurlCommand(prompt) || RegExp('^https?://').hasMatch(prompt))
+  if (isCurlCommand(prompt) || isUrlInput(prompt))
     return [
       {'op': 'create', ...curl(prompt)},
     ];
-  final url = RegExp(r'https?://[^\s，。]+').firstMatch(prompt)?.group(0);
+  final url = RegExp(
+    r'^(?:(?:生成|创建|新建)\s*)?(?:(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+)?(https?://[^\s，。]+)$',
+    caseSensitive: false,
+  ).firstMatch(prompt)?.group(1);
   final rename = RegExp(
-    r'(?:将|把)?(?:环境)?\s*(\S+?)\s*(?:环境)?(?:重命名为|改名为|改为)\s*(\S+)$',
+    r'^(?:将|把)?(?:环境)?\s*(\S+?)\s*(?:环境)?(?:重命名为|改名为|改为)\s*(\S+)$',
   ).firstMatch(prompt);
   if (config['model'] == '' || config['model'] == null) {
     if (rename != null && prompt.contains('环境'))
@@ -396,7 +437,7 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
             url,
             method:
                 RegExp(
-                  r'\b(GET|POST|PUT|PATCH|DELETE)\b',
+                  r'^(?:(?:生成|创建|新建)\s*)?(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+',
                   caseSensitive: false,
                 ).firstMatch(prompt)?.group(1)?.toUpperCase() ??
                 'GET',
@@ -405,81 +446,22 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
       ];
     throw Exception('请在设置中配置 AI 模型，或直接粘贴 cURL / URL');
   }
-  final responses = config['provider'] == 'Responses';
-  final endpoint = Uri.parse(
-    responses ? responsesEndpoint(config['endpoint']) : config['endpoint'],
-  );
-  if (endpoint.host.isEmpty ||
-      !['https', 'http'].contains(endpoint.scheme) ||
-      endpoint.userInfo.isNotEmpty)
-    throw FormatException('请检查模型服务地址');
-  final claude = config['provider'] == 'Claude';
-  final instruction =
-      '你是 Polar。只输出 JSON 数组，每项 op 可用 create/update (name method url headers body字符串 group 可选 bodyType 为 raw/none/form-data/x-www-form-urlencoded 和 fields 数组每项 key,value 字符串，不得读取文件)，renameEnv 或 renameGroup (from,to)，setEnv(name,values对象)，switchEnv(name)，save，send，open(page为集合/环境/历史/抓包/设置/新建请求)，select(name选中集合里的请求)，setQuery(values对象，仅修改指定的查询参数)，favorite(name)，setTheme(dark布尔)，startCapture(url仅限用户明确提供的浏览器地址)，stopCapture，useCapture(index从0开始最新)，deleteRequest(name)，reply(text)。还可 cloneEnv(from,to)，deleteEnv(name)，removeVar(name,key)，renameVar(name,key,to)，enableVar(name,key,enabled布尔)，setHeaders(values)，removeHeader(key)，removeQuery(key)，importCurl(text)，switchTab/closeTab/openHistory(index)。历史按最新在前，索引均从 0 开始。支持 moveRequest/duplicateRequest(name,group,toName或toGroup)。以下只可独立执行 runGroup(group)，connectSocket(url)，sendSocket(text)，disconnectSocket，startProxy(hosts为逗号分隔的授权主机,port整数)，selectStream，pauseCapture(paused布尔)，filterCapture(text)，compare(left,right历史索引)，configure(section为通用/AI 服务/数据管理/网络与证书)，prepareSocket(url,text)，exportHar，exportCollection，backup，restoreBackup。其他本地操作可连续执行。用户要求生成 HTTP 请求或 cURL 时，直接返回 create 操作，必须提供 method、完整 url 和简短 name。保留指定的查询参数、请求头和请求体，headers 为字符串键值对象，body 为字符串。未指定网址的通用公开查询可以选择已知的公开服务，缺少私有接口信息则用 reply 询问。不要自动发送，不要解释或添加 Markdown。当前请求元数据 ${jsonEncode(current)}。用户指令 $prompt';
-  final r = await send(
-    req(
-      endpoint.toString(),
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        if (claude) 'anthropic-version': '2023-06-01',
-        if (key != '')
-          if (claude) 'x-api-key': key else 'Authorization': 'Bearer $key',
-      },
-      body: jsonEncode({
-        'model': config['model'],
-        if (responses) ...{
-          'input': [
-            {
-              'role': 'user',
-              'content': [
-                {'type': 'input_text', 'text': instruction},
-              ],
-            },
-          ],
-          'store': false,
-          'stream': true,
-        } else ...{
-          'messages': [
-            {'role': 'user', 'content': instruction},
-          ],
-          'max_tokens': 2048,
-        },
-      }),
-    ),
-    {},
-    proxy: activeProxy(config),
-    bypass: activeBypass(config),
-  );
-  if (r['status'] != 200) {
-    String hint = '';
-    try {
-      final code = jsonDecode(r['response'])['error']['code'];
-      if (code == 'model_not_found') {
-        hint = ' · 此服务不支持所选模型，请切换模型';
-      } else if (code is String && RegExp(r'^[a-z_]{2,48}$').hasMatch(code)) {
-        hint = ' · ' + code;
-      }
-    } catch (_) {}
-    throw Exception('AI HTTP ${r['status']}$hint');
-  }
-  try {
-    final j = responses ? null : jsonDecode(r['response']);
-    String result = responses
-        ? responsesText(r['response'])
-        : claude
-        ? (j['content'] as List)
-              .where((p) => p['type'] == 'text')
-              .map((p) => p['text'] as String)
-              .join()
-        : j['choices'][0]['message']['content'];
-    return decodePlan(result);
-  } on FormatException catch (e) {
-    if (e.source == null) rethrow;
-    throw FormatException('模型没有返回有效的操作 JSON');
-  } catch (_) {
-    throw FormatException('模型回复缺少可用文本或格式不正确');
-  }
+  // Preview and connection checks never execute model commands.
+  List<J>? preview;
+  final answer = await runAgent(prompt, config, key, current, (actions) async {
+    preview = actions;
+    return null;
+  }, (scope) async => throw FormatException('预览模式不能读取工作数据'));
+  if (preview != null) return preview!;
+  if (answer == null || answer.isEmpty) throw FormatException('没有可用的回复');
+  if (answer.contains('```') ||
+      isCurlCommand(answer) ||
+      answer.startsWith('[') ||
+      answer.startsWith('{'))
+    return decodePlan(answer);
+  return [
+    {'op': 'reply', 'text': answer},
+  ];
 }
 
 List<J> importRequests(String text) {
@@ -498,13 +480,15 @@ List<J> importRequests(String text) {
         throw FormatException('无效请求');
       items.add(
         req(
-          e['url'],
-          method: e['method'],
-          name: e['name'] ?? '',
-          group: e['group'] ?? '导入',
-          headers: e['headers'],
-          body: e['body'] ?? '',
-        )..addAll(bodyInfo(e)),
+            e['url'],
+            method: e['method'],
+            name: e['name'] ?? '',
+            group: e['group'] ?? '导入',
+            headers: e['headers'],
+            body: e['body'] ?? '',
+          )
+          ..addAll(bodyInfo(e))
+          ..addAll(requestOptions(e)),
       );
     }
   } else if (json['log'] != null) {
@@ -523,34 +507,32 @@ List<J> importRequests(String text) {
       );
     }
   } else if (json['item'] != null) {
-    void folder(List list, String name) {
+    void folder(List list, String name, dynamic inherited) {
       for (final item in list) {
         if (item['item'] != null) {
-          folder(item['item'], item['name']);
+          folder(item['item'], item['name'], item['auth'] ?? inherited);
           continue;
         }
-        final r = item['request'];
-        if (r is String) {
-          items.add(req(r, name: item['name'], group: name));
-          continue;
-        }
-        items.add(
-          req(
-            r['url'] is String ? r['url'] : r['url']['raw'],
-            method: r['method'],
-            name: item['name'],
-            group: name,
-            headers: {
-              for (final v in r['header'] ?? [])
-                if (v['disabled'] != true) v['key']: v['value'],
-            },
-            body: r['body']?['raw'] ?? '',
-          )..addAll(postmanBody(r['body'])),
-        );
+        final raw = item['request'];
+        final r = raw is String ? {'url': raw, 'method': 'GET'} : raw as Map;
+        final request = req(
+          r['url'] is String ? r['url'] : r['url']['raw'],
+          method: r['method'] ?? 'GET',
+          name: item['name'],
+          group: name,
+          body: r['body']?['raw'] ?? '',
+        )..addAll(postmanBody(r['body']));
+        setHeaderEntries(request, [
+          for (final h in r['header'] ?? [])
+            if (h['disabled'] != true)
+              MapEntry<String, String>(h['key'], h['value']),
+        ]);
+        applyAuth(request, r['auth'] ?? inherited);
+        items.add(request);
       }
     }
 
-    folder(json['item'], json['info']?['name'] ?? 'Postman');
+    folder(json['item'], json['info']?['name'] ?? 'Postman', json['auth']);
   } else if (json['paths'] != null) {
     items.addAll(specRequests(json));
   }
@@ -566,7 +548,7 @@ List<J> importRequests(String text) {
   return items;
 }
 
-String har(List<J> rows) {
+String har(List<J> rows, {bool includeRequest = false}) {
   List<J> pairs(Map m) => [
     for (final e in clean(m).entries) {'name': e.key, 'value': e.value},
   ];
@@ -583,11 +565,36 @@ String har(List<J> rows) {
               'time': r['ms'] ?? 0,
               'request': {
                 'method': r['method'],
-                'url': safeUrl(r['url']).split('?').first,
+                'url': includeRequest
+                    ? r['url']
+                    : safeUrl(r['url']).split('?').first,
                 'httpVersion': '',
-                'headers': [],
+                'headers': includeRequest ? pairs(r['headers'] ?? {}) : [],
                 'cookies': [],
-                'queryString': [],
+                'queryString': [
+                  if (includeRequest)
+                    for (final part in queryParts(r['url']))
+                      {
+                        'name': queryKey(part),
+                        'value': Uri.decodeQueryComponent(
+                          part.split('=').skip(1).join('='),
+                        ),
+                      },
+                ],
+                if (includeRequest && (r['body'] ?? '') != '')
+                  'postData': {
+                    'mimeType':
+                        (r['headers'] as Map).entries
+                            .where(
+                              (e) =>
+                                  e.key.toString().toLowerCase() ==
+                                  'content-type',
+                            )
+                            .firstOrNull
+                            ?.value ??
+                        'text/plain',
+                    'text': r['body'],
+                  },
                 'headersSize': -1,
                 'bodySize': -1,
               },
@@ -744,6 +751,11 @@ J resolvedRequest(J r, Map vars) {
     'headers': {
       for (final e in (r['headers'] as Map).entries) e.key: resolve(e.value),
     },
+    if (r['extraHeaders'] != null)
+      'extraHeaders': [
+        for (final h in r['extraHeaders'])
+          {'key': h['key'], 'value': resolve(h['value'])},
+      ],
     'body': kind(r) == 'raw' ? resolve(r['body']) : '',
     if (r['fields'] != null)
       'fields': [
@@ -759,3 +771,178 @@ J resolvedRequest(J r, Map vars) {
       ],
   };
 }
+
+bool singleHeader(String k) => const {
+  'authorization',
+  'x-api-key',
+  'host',
+  'content-length',
+  'transfer-encoding',
+  'content-type',
+  'cookie',
+  'proxy-authorization',
+}.contains(k.toLowerCase());
+void appendHeader(
+  Map<String, String> h,
+  List<J> extra,
+  String name,
+  String value,
+) {
+  final old = h.keys
+      .where((k) => k.toLowerCase() == name.toLowerCase())
+      .firstOrNull;
+  if (old != null) {
+    if (singleHeader(name)) throw FormatException('单值请求头不能重复: $name');
+    extra.add({'key': old, 'value': h.remove(old)});
+  }
+  h[name] = value;
+}
+
+Iterable<MapEntry<String, String>> headerEntries(J r) sync* {
+  for (final item in r['extraHeaders'] ?? [])
+    yield MapEntry(item['key'], item['value']);
+  yield* Map<String, String>.from(r['headers']).entries;
+}
+
+void setHeaderEntries(J r, Iterable<MapEntry<String, String>> entries) {
+  final h = <String, String>{};
+  final extra = <J>[];
+  for (final e in entries) appendHeader(h, extra, e.key, e.value);
+  r['headers'] = h;
+  if (extra.isEmpty) {
+    r.remove('extraHeaders');
+  } else {
+    r['extraHeaders'] = extra;
+  }
+}
+
+J requestOptions(J r) {
+  final out = <String, dynamic>{};
+  for (final k in ['offHeaders', 'offQuery', 'extraHeaders']) {
+    final rows = r[k];
+    if (rows == null) continue;
+    if (rows is! List) throw FormatException('字段格式错误');
+    final result = <J>[];
+    for (final item in rows) {
+      if (item is! Map ||
+          item['key'] is! String ||
+          item['value'] is! String ||
+          k != 'extraHeaders' && item['index'] is! int)
+        throw FormatException('字段格式错误');
+      if (k == 'extraHeaders' && singleHeader(item['key']))
+        throw FormatException('重复请求头不合法');
+      result.add({
+        'key': item['key'],
+        'value': item['value'],
+        if (k != 'extraHeaders') 'index': item['index'],
+        if (k == 'offQuery')
+          'part': item['part'] is String
+              ? item['part']
+              : queryItem(item['key'], item['value']),
+      });
+    }
+    if (result.isNotEmpty) out[k] = result;
+  }
+  return out;
+}
+
+void applyAuth(J r, dynamic auth) {
+  if (auth == null || auth['type'] == 'noauth') return;
+  final type = auth['type'];
+  final values = {
+    for (final item in auth[type] ?? []) item['key']: item['value'],
+  };
+  final h = r['headers'] as Map;
+  void add(String name, String value) {
+    if (!h.keys.any((k) => k.toLowerCase() == name.toLowerCase()))
+      h[name] = value;
+  }
+
+  switch (type) {
+    case 'bearer':
+      add('Authorization', 'Bearer ${values["token"] ?? ""}');
+    case 'basic':
+      add(
+        'Authorization',
+        'Basic ' +
+            base64Encode(
+              utf8.encode(
+                '${values["username"] ?? ""}:${values["password"] ?? ""}',
+              ),
+            ),
+      );
+    case 'apikey':
+      final name = values['key'] as String, v = values['value'] as String;
+      if (values['in'] == 'query') {
+        r['url'] = patchQuery(r['url'], {name: v});
+      } else {
+        add(name, v);
+      }
+    default:
+      throw FormatException('未支持的 Postman 认证类型 $type');
+  }
+}
+
+String postmanCollection(List<J> rows) {
+  J item(J r) {
+    final mode = kind(r);
+    final form = mode == 'form-data' ? 'formdata' : 'urlencoded';
+    return {
+      'name': r['name'],
+      'request': {
+        'method': r['method'],
+        'url': r['url'],
+        'header': [
+          for (final h in headerEntries(r)) {'key': h.key, 'value': h.value},
+          for (final h in r['offHeaders'] ?? [])
+            {'key': h['key'], 'value': h['value'], 'disabled': true},
+        ],
+        if (mode == 'raw') 'body': {'mode': 'raw', 'raw': r['body']},
+        if (mode == 'binary')
+          'body': {
+            'mode': 'file',
+            'file': {'src': 'SELECT_FILE'},
+          },
+        if (mode == 'form-data' || mode == 'x-www-form-urlencoded')
+          'body': {
+            'mode': form,
+            form: [
+              for (final f in fieldsOf(r))
+                {
+                  'key': f['key'],
+                  'disabled': f['disabled'] == true,
+                  if (f['file'] == true) ...{
+                    'type': 'file',
+                    'src': 'SELECT_FILE',
+                  } else ...{
+                    'type': 'text',
+                    'value': f['value'],
+                  },
+                },
+            ],
+          },
+      },
+    };
+  }
+
+  return pretty({
+    'info': {
+      'name': 'Polar',
+      'schema':
+          'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+    },
+    'item': [
+      for (final g in rows.map((r) => r['group']).toSet())
+        {
+          'name': g,
+          'item': [
+            for (final r in rows)
+              if (r['group'] == g) item(r),
+          ],
+        },
+    ],
+  });
+}
+
+bool isUrlInput(String text) =>
+    RegExp(r'^https?://[^\s]+$', caseSensitive: false).hasMatch(text);

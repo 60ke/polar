@@ -39,12 +39,12 @@ extension Transfer on Desk {
     return true;
   }
 
-  Future<void> transfer({
+  Future<bool> transfer({
     required bool restore,
     required bool cloud,
     bool reviewed = false,
   }) async {
-    if (transferring || busy || (thinking && !reviewed)) return;
+    if (transferring || busy || (thinking && !reviewed)) return false;
     transferring = true;
     refresh();
     try {
@@ -59,10 +59,10 @@ extension Transfer on Desk {
                   ..findProxy = routing(activeProxy(cfg), activeBypass(cfg)),
               ).sync()
             : await readDocument();
-        if (raw == null) return;
+        if (raw == null) return false;
       }
       final pass = await ask('备份密码 · 至少 10 位', '', password: true);
-      if (pass == null) return;
+      if (pass == null) return false;
       if (restore) {
         final recovered = validateArchive(await unseal(raw!, pass));
         final summary = [
@@ -79,7 +79,7 @@ extension Transfer on Desk {
               confirm: true,
             ) ==
             null)
-          return;
+          return false;
         if (busy || (thinking && !reviewed)) throw Exception('请等待当前操作结束');
         final next = {...data, ...recovered};
         if (next.containsKey('dark')) {
@@ -108,7 +108,7 @@ extension Transfer on Desk {
                   confirm: true,
                 ) ==
                 null)
-          return;
+          return false;
         final payload = await seal(
           archiveData(data, scope, redact: redact),
           pass,
@@ -122,9 +122,10 @@ extension Transfer on Desk {
           ).sync(upload: payload);
           notice('私有仓库备份完成');
         } else {
-          await exportDocument('polar-backup.json', payload);
+          return await exportDocument('polar-backup.json', payload);
         }
       }
+      return true;
     } finally {
       transferring = false;
       refresh();

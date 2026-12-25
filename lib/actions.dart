@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'core.dart';
 
 const labels = {
+  'privateVar': '切换变量保密状态',
+  'setFont': '修改字号',
+  'setProxy': '设置上游代理',
+  'generateCode': '生成代码',
   'moveRequest': '移动或重命名请求',
   'duplicateRequest': '复制请求',
   'runGroup': '运行集合',
@@ -52,8 +56,9 @@ const labels = {
   'save': '保存到集合',
   'send': '发送请求',
 };
-const sensitive = {'删除环境与变量', '文件操作', '发送请求', '删除请求', '浏览器抓包'};
+const sensitive = {'修改网络设置', '删除环境与变量', '文件操作', '发送请求', '删除请求', '浏览器抓包'};
 const external = {
+  'generateCode',
   'connectSocket',
   'sendSocket',
   'disconnectSocket',
@@ -97,6 +102,8 @@ const produces = {
   'setQuery',
 };
 String permission(String op) => switch (op) {
+  'privateVar' => '管理环境',
+  'setProxy' => '修改网络设置',
   'connectSocket' || 'sendSocket' || 'disconnectSocket' || 'runGroup' => '发送请求',
   'startProxy' => '浏览器抓包',
   'moveRequest' || 'duplicateRequest' => '管理集合',
@@ -146,6 +153,7 @@ List<J> choose(List<J> all, Set<int> selected) {
         'deleteEnv',
         'renameVar',
         'enableVar',
+        'privateVar',
         'removeVar',
       ].contains(op))
         missingEnv = true;
@@ -164,6 +172,7 @@ List<J> choose(List<J> all, Set<int> selected) {
               'deleteEnv',
               'renameVar',
               'enableVar',
+              'privateVar',
               'removeVar',
             ].contains(op) ||
         missingGroup &&
@@ -275,6 +284,7 @@ class Proposed {
           r.remove('stream');
           for (final k in [
             'status',
+            'stream',
             'response',
             'time',
             'size',
@@ -300,6 +310,7 @@ class Proposed {
             r['url'] = after;
           } else {
             final headers = r['headers'] as Map;
+            r.remove('authMode');
             final vals = op == 'setHeaders'
                 ? stringMap(a['values'])
                 : {requiredText(a, 'key'): ''};
@@ -307,6 +318,9 @@ class Proposed {
               if (key.contains(RegExp(r'[\s:]')) ||
                   vals[key]!.contains(RegExp(r'[\r\n]')))
                 throw FormatException('无效请求头');
+              (r['extraHeaders'] as List?)?.removeWhere(
+                (x) => x['key'].toLowerCase() == key.toLowerCase(),
+              );
               final matches = headers.keys
                   .where((k) => k.toLowerCase() == key.toLowerCase())
                   .toList();
@@ -321,6 +335,7 @@ class Proposed {
           }
           for (final key in [
             'status',
+            'stream',
             'response',
             'responseHeaders',
             'time',
@@ -340,6 +355,7 @@ class Proposed {
             state,
             after,
           ).addAll(jsonDecode(jsonEncode(metadata(state, before))));
+        case 'privateVar':
         case 'renameVar':
         case 'enableVar':
           final name = requiredText(a, 'name'), key = requiredText(a, 'key');
@@ -347,7 +363,13 @@ class Proposed {
             throw FormatException('变量不存在');
           final flags = metadata(state, name);
           before = '$name / $key';
-          if (op == 'renameVar') {
+          if (op == 'privateVar') {
+            if (a['private'] is! bool) throw FormatException('缺少保密状态');
+            if (secret(key) && a['private'] == false)
+              throw FormatException('敏感变量不能取消保护');
+            (flags[key] ??= <String, dynamic>{})['private'] = a['private'];
+            after = a['private'] ? '保密' : '公开';
+          } else if (op == 'renameVar') {
             final to = requiredText(a, 'to');
             if (envs[name].containsKey(to)) throw FormatException('变量已存在');
             envs[name][to] = envs[name].remove(key);
@@ -400,6 +422,7 @@ class Proposed {
             }
             src.addAll(dst);
           }
+        case 'generateCode':
         case 'runGroup':
         case 'connectSocket':
         case 'sendSocket':
@@ -415,6 +438,14 @@ class Proposed {
         case 'restoreBackup':
         case 'exportCollection':
         case 'compare':
+          if (op == 'generateCode') requiredText(a, 'target');
+          if (op == 'exportHar' &&
+              a.containsKey('includeRequest') &&
+              a['includeRequest'] is! bool)
+            throw FormatException('请求详情开关需要布尔值');
+          if (op == 'exportCollection' &&
+              !['polar', 'postman', null].contains(a['format']))
+            throw FormatException('请指定导出格式');
           if (actions.length > 1) throw FormatException('请单独执行此操作');
           if (op == 'pauseCapture' && a['paused'] is! bool)
             throw FormatException('缺少暂停状态');
@@ -454,6 +485,8 @@ class Proposed {
               'port',
               'group',
               'section',
+              'target',
+              'format',
               'text',
             ])
               if (a[k] != null) a[k],
@@ -474,6 +507,7 @@ class Proposed {
             ])
               if (a.containsKey(k)) k: a[k],
           };
+          if (direct && op == 'create') r.addAll(requestOptions(a));
           if (!verbs.contains(r['method']) ||
               r['headers'] is! Map ||
               r['body'] is! String)
@@ -502,8 +536,13 @@ class Proposed {
             r.remove('fields');
             r.remove('bodyType');
           }
+          if (a.containsKey('headers')) {
+            if (!direct) r.remove('extraHeaders');
+            r.remove('authMode');
+          }
           r['headers'] = stringMap(r['headers']);
           for (final k in [
+            'stream',
             'response',
             'responseHeaders',
             'status',
@@ -535,6 +574,7 @@ class Proposed {
           after = patchQuery(before, stringMap(a['values']));
           final next = {...r, 'url': after};
           for (final k in [
+            'stream',
             'response',
             'responseHeaders',
             'status',
@@ -549,6 +589,7 @@ class Proposed {
           final r = current();
           final record = {
             ...bodyInfo(r),
+            ...requestOptions(r),
             for (final k in [
               'name',
               'group',
@@ -615,8 +656,12 @@ class Proposed {
           if (!envs.containsKey(after)) throw FormatException('环境不存在');
           state['env'] = after;
         case 'favorite':
-          final name = requiredText(a, 'name');
           final names = state['historyNames'] as List;
+          final pos = a['index'];
+          final name =
+              a['name'] == null && pos is int && pos >= 0 && pos < names.length
+              ? names[pos]
+              : requiredText(a, 'name');
           if (a['index'] == null && names.where((e) => e == name).length > 1)
             throw FormatException('重名历史需要提供编号');
           final idx = a['index'] ?? names.indexOf(name);
@@ -628,6 +673,20 @@ class Proposed {
 
           state['stars'][idx] = a['enabled'] != false;
           after = name;
+        case 'setFont':
+          final size = a['size'];
+          if (size is! num || size < 10 || size > 22)
+            throw FormatException('字号应在 10–22 之间');
+          state['fontScale'] = size / 13;
+          after = '$size px';
+        case 'setProxy':
+          final enabled = a['enabled'];
+          if (enabled is! bool) throw FormatException('请明确是否启用代理');
+          if (a['address'] != null) state['proxy'] = checkedProxy(a['address']);
+          if (enabled && (state['proxy'] ?? '') == '')
+            throw FormatException('请指定上游代理');
+          state['proxyEnabled'] = enabled;
+          after = enabled ? '启用 ${state["proxy"]}' : '禁用上游代理';
         case 'setTheme':
           if (a['dark'] is! bool) throw FormatException('主题参数无效');
           state['systemTheme'] = false;

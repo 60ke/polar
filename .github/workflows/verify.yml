@@ -46,9 +46,11 @@ jobs:
           dart format --output=none --set-exit-if-changed lib test
           dart analyze
           flutter test --no-pub -r expanded
-          dart test/redirect_live.dart
-          dart test/trust_live.dart
-          xvfb-run -a dart test/live.dart
+          tool/linux/isolated.sh dart test/redirect_live.dart
+          tool/linux/isolated.sh dart test/trust_live.dart
+          tool/linux/isolated.sh dart test/live.dart
+          flutter build linux --debug --no-pub -t test/desktop_agent.dart
+          timeout 360 tool/linux/isolated.sh build/linux/x64/debug/bundle/polar
       - if: matrix.target == 'ios'
         run: flutter build ios --no-codesign --release --no-pub
       - if: matrix.target == 'apk'
@@ -65,7 +67,7 @@ jobs:
       - if: matrix.target == 'linux'
         run: |
           tool/linux/package.sh
-          xvfb-run -a tool/linux/check.sh
+          tool/linux/isolated.sh tool/linux/check.sh
       - if: runner.os == 'macOS' || matrix.target == 'apk'
         run: tar -czf polar-${{ matrix.target }}.tar.gz -C "$(dirname '${{ matrix.output }}')" "$(basename '${{ matrix.output }}')"
       - uses: actions/upload-artifact@v4

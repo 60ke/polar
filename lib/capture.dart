@@ -64,13 +64,13 @@ class BrowserSession implements CaptureSession {
           ? r'C:\Program Files\Google\Chrome\Application\chrome.exe'
           : 'google-chrome';
       checkActive();
-      checkActive();
       process = await Process.start(exe, [
         '--user-data-dir=${profile!.path}',
         '--remote-debugging-port=0',
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-background-networking',
+        if (Platform.isLinux) ...['--disable-gpu', '--incognito'],
         if (proxy != '') '--proxy-server=$proxy',
         if (proxy != '') '--proxy-bypass-list=$exclusions',
         if (headless) '--headless',

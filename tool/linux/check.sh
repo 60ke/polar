@@ -8,7 +8,8 @@ sha256sum -c SHA256SUMS
 tmp=$(mktemp -d)
 trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -rf "$tmp"' EXIT
 export GDK_BACKEND=x11 TMPDIR="$tmp" XDG_DATA_HOME="$tmp/profile" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache"
-unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
+unset WAYLAND_DISPLAY
+if [[ -z ${POLAR_TEST_ROOT:-} ]]; then unset DBUS_SESSION_BUS_ADDRESS; fi
 mkdir -p "$tmp"/{deb,rpm}
 dpkg-deb -x polar_*.deb "$tmp/deb"
 rpmkeys --dbpath "$tmp/db" --checksig polar-*.rpm
