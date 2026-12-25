@@ -1,0 +1,142 @@
+import 'package:polar/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:polar/actions.dart';
+import 'package:polar/core.dart';
+
+void main() {
+  test('AI variable state, rename, backup redaction, form review', () {
+    final state = <String, dynamic>{
+      'env': 'qa',
+      'envs': {
+        'qa': {'password': 'abc', 'size': '2'},
+      },
+      'tabs': [],
+      'saved': [],
+      'index': -1,
+    };
+    final result = Proposed(
+      state,
+      [
+        {'op': 'renameVar', 'name': 'qa', 'key': 'password', 'to': 'code'},
+        {'op': 'enableVar', 'name': 'qa', 'key': 'size', 'enabled': false},
+        {'op': 'cloneEnv', 'from': 'qa', 'to': 'copy'},
+        {'op': 'switchEnv', 'name': 'copy'},
+      ],
+      [],
+      {},
+    ).state;
+    expect(effectiveVariables(result), {'code': 'abc'});
+    expect(archiveData(result, {'环境'})['envs']['copy']['code'], '');
+    final restored = validateArchive(
+      archiveData(result, {'环境'}, redact: false),
+    );
+    expect(effectiveVariables(restored), {'code': 'abc'});
+    final r = curl(
+      "curl https://example.test -H 'Content-Type: application/x-www-form-urlencoded' -d 'value={{size}}'",
+    );
+    expect(
+      () => resolvedRequest(r, effectiveVariables(result)),
+      throwsFormatException,
+    );
+    expect(
+      asCurl(resolvedRequest(r, {'size': 'one & two'})),
+      contains('value=one+%26+two'),
+    );
+  });
+  test('fields-only update preserves body type and strips private values', () {
+    final r = curl("curl https://example.test/post -F 'tag=a'");
+    final state = {
+      'tabs': [r],
+      'saved': [],
+      'envs': {},
+      'index': 0,
+    };
+    final x = Proposed(
+      state,
+      [
+        {
+          'op': 'update',
+          'fields': [
+            {'key': 'token', 'value': '{{secret}}'},
+            {'key': 'password', 'value': 'demo'},
+          ],
+        },
+      ],
+      [],
+      {},
+    );
+    final item = stripped(x.state['tabs'].first);
+    expect(item['bodyType'], 'form-data');
+    expect(item['fields'][0]['value'], '{{secret}}');
+    expect(item['fields'][1]['value'], '');
+    expect(x.changes.first.$2, contains('2 项'));
+  });
+
+  test('取消重命名不能覆盖原环境或改写目标集合', () {
+    expect(
+      () => choose(
+        [
+          {'op': 'renameEnv', 'from': 'prod', 'to': 'prod_bak'},
+          {
+            'op': 'setEnv',
+            'name': 'prod',
+            'values': {'baseUrl': 'test'},
+          },
+        ],
+        {1},
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => choose(
+        [
+          {'op': 'renameGroup', 'from': 'A', 'to': 'B'},
+          {'op': 'create', 'group': 'B'},
+          {'op': 'save'},
+        ],
+        {1, 2},
+      ),
+      throwsFormatException,
+    );
+  });
+  test('部分选择不改动原请求，保留变量与片段', () {
+    final state = {
+      'tabs': [req('{{base}}/orders?token={{apiToken}}#foo')],
+      'index': 0,
+      'envs': {},
+      'saved': [],
+    };
+    final copy = Proposed(
+      state,
+      [
+        {
+          'op': 'setQuery',
+          'values': {'p': 2},
+        },
+      ],
+      [],
+      {},
+    );
+    expect(
+      copy.state['tabs'][0]['url'],
+      '{{base}}/orders?token={{apiToken}}&p=2#foo',
+    );
+    expect(
+      (state['tabs'] as List).first['url'],
+      '{{base}}/orders?token={{apiToken}}#foo',
+    );
+    for (final op in ['send', 'deleteRequest', 'startCapture']) {
+      expect(
+        () => Proposed(
+          state,
+          [
+            {'op': op},
+          ],
+          [],
+          {},
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+}

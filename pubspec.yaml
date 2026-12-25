@@ -1,0 +1,23 @@
+name: polar
+description: Polar API client
+publish_to: none
+version: 0.4.0+4
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  path_provider: ^2.1.5
+  material_ui: ^1.1.0
+  file_selector: ^1.1.0
+  cryptography: ^2.9.0
+  yaml: ^3.1.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/bear.png

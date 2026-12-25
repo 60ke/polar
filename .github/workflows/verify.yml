@@ -1,0 +1,51 @@
+name: Polar checks and builds
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, target: linux, output: build/linux/x64/release/bundle}
+          - {os: windows-latest, target: windows, output: build/windows/x64/runner/Release}
+          - {os: macos-latest, target: macos, output: build/macos/Build/Products/Release}
+          - {os: ubuntu-latest, target: apk, output: build/app/outputs/flutter-apk/app-release.apk}
+          - {os: macos-latest, target: ios, output: build/ios/iphoneos/Runner.app}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb
+      - if: matrix.target == 'apk'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - if: matrix.target == 'linux'
+        run: |
+          dart format --output=none --set-exit-if-changed lib test
+          dart analyze
+          flutter test --no-pub -r expanded
+          dart test/redirect_live.dart
+          dart test/trust_live.dart
+          xvfb-run -a dart test/live.dart
+      - if: matrix.target == 'ios'
+        run: flutter build ios --no-codesign --release --no-pub
+      - if: matrix.target != 'ios'
+        run: flutter build ${{ matrix.target }} --release --no-pub
+      - if: runner.os != 'Windows'
+        run: tar -czf polar-${{ matrix.target }}.tar.gz -C "$(dirname '${{ matrix.output }}')" "$(basename '${{ matrix.output }}')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polar-${{ matrix.target }}
+          path: ${{ runner.os == 'Windows' && matrix.output || format('polar-{0}.tar.gz', matrix.target) }}
+          if-no-files-found: error
