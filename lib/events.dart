@@ -6,19 +6,19 @@ String nowStamp() => DateTime.now().toIso8601String().substring(11, 23);
 class EventFeed {
   final rows = <J>[];
   String _id = '';
-  String _pending = '';
+  int frameStart = 0;
   int _count = 0;
   int offset = 0;
   void append(String raw) {
     if (raw.length <= offset) return;
-    final text = _pending + raw.substring(offset);
+    final scan = (offset - 3).clamp(frameStart, offset);
     offset = raw.length;
-    int start = 0;
+
     for (final sep in RegExp(
       r'(?:\r\n|\r(?!\n)|\n)(?:\r\n|\r(?!\n)|\n)',
-    ).allMatches(text)) {
-      final frame = text.substring(start, sep.start);
-      start = sep.end;
+    ).allMatches(raw, scan)) {
+      final frame = raw.substring(frameStart, sep.start);
+      frameStart = sep.end;
       var label = '';
       final data = <String>[];
       for (final line in const LineSplitter().convert(frame)) {
@@ -45,7 +45,7 @@ class EventFeed {
         'data': data.join('\n'),
       });
     }
-    _pending = text.substring(start);
+
     if (rows.length > 2000) rows.removeRange(0, rows.length - 2000);
   }
 }

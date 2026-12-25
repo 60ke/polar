@@ -37,18 +37,41 @@ Future<void> main() async {
           (e) => e['status'] != 302 || e.toString().contains('foreign-body'),
         ))
       throw StateError('redirect');
+    final early = BrowserSession();
+    int updates = 0;
+    final launch = early.start(origin, (_) => updates++, () {}, headless: true);
+    await Future.wait([
+      launch,
+      early.stop(),
+      early.stop(),
+    ]).timeout(const Duration(seconds: 3));
+    if (early.process != null ||
+        updates != 0 ||
+        early.profile?.existsSync() == true)
+      throw StateError('early cancellation started a browser');
     final cancel = BrowserSession();
-    var count = 0;
-    final start = cancel.start(origin, (_) => count++, () {}, headless: true);
+    var lateUpdates = 0;
+    bool stopped = false;
+    final start = cancel.start(
+      origin,
+      (_) {
+        if (stopped) lateUpdates++;
+      },
+      () {},
+      headless: true,
+    );
     await Future<void>.delayed(const Duration(milliseconds: 60));
+    stopped = true;
     final timer = Stopwatch()..start();
     await Future.wait([
       start,
       cancel.stop(),
       cancel.stop(),
     ]).timeout(const Duration(seconds: 3));
-    if (cancel.profile?.existsSync() == true || count != 0)
-      throw StateError('cancel');
+    if (cancel.profile?.existsSync() == true)
+      throw StateError('temporary profile was not removed');
+    if (lateUpdates != 0)
+      throw StateError('updates after cancellation: $lateUpdates');
     print(
       'PASS redirect + concurrent cancellation ${timer.elapsedMilliseconds} ms',
     );

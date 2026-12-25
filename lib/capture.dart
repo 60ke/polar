@@ -64,6 +64,7 @@ class BrowserSession implements CaptureSession {
           ? r'C:\Program Files\Google\Chrome\Application\chrome.exe'
           : 'google-chrome';
       checkActive();
+      checkActive();
       process = await Process.start(exe, [
         '--user-data-dir=${profile!.path}',
         '--remote-debugging-port=0',
@@ -227,6 +228,7 @@ class BrowserSession implements CaptureSession {
       await socket?.close().timeout(const Duration(milliseconds: 400));
     } catch (_) {}
     if (process != null) {
+      if (socket == null) process!.kill();
       try {
         await process!.exitCode.timeout(const Duration(seconds: 1));
       } catch (_) {
@@ -234,8 +236,18 @@ class BrowserSession implements CaptureSession {
         await process!.exitCode;
       }
     }
-    try {
-      await profile?.delete(recursive: true);
-    } catch (_) {}
+    // The Chrome launcher can exit while its helpers still finish profile writes.
+    final dir = profile;
+    if (dir == null) return;
+    for (int attempt = 0; attempt < 8; attempt++) {
+      try {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      } on FileSystemException {
+        if (attempt == 7) rethrow;
+      }
+      await Future<void>.delayed(Duration(milliseconds: 60 + attempt * 20));
+      if (!await dir.exists()) return;
+    }
+    throw FileSystemException('临时浏览器目录仍在使用', dir.path);
   }
 }

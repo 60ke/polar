@@ -44,13 +44,22 @@ class _Inspection extends State<Inspector> {
           scroll.jumpTo(scroll.position.maxScrollExtent);
       });
     final value = current?['data'] as String? ?? '';
-    final bytes = current?['binary'] == true
-        ? base64Decode(value)
-        : utf8.encode(value);
+    final binary = current?['binary'] == true;
+    final bytes = mode == 'Hex'
+        ? (binary ? base64Decode(value) : utf8.encode(value))
+        : const <int>[];
+    final size = binary
+        ? (value.length ~/ 4) * 3 -
+              (value.endsWith('==')
+                  ? 2
+                  : value.endsWith('=')
+                  ? 1
+                  : 0)
+        : utf8.encode(value).length;
     final text = mode == 'Hex'
         ? hexView(bytes.take(16384).toList()) +
               (bytes.length > 16384 ? '\n… 前 16 KiB' : '')
-        : mode == 'Pretty'
+        : mode == 'Pretty' && value.length <= 100000
         ? pretty(value)
         : value;
     final list = ListView.builder(
@@ -107,7 +116,7 @@ class _Inspection extends State<Inspector> {
               d.btn('填入消息', () {
                 d.message.text = value;
               }),
-            d.txt('${bytes.length} B', color: d.muted),
+            d.txt('$size B', color: d.muted),
           ],
         ]),
         Expanded(
@@ -160,6 +169,13 @@ class _Inspection extends State<Inspector> {
             d.btn(
               '导出 JSON',
               () => d.guard(() async {
+                if (await d.ask(
+                      '导出明文消息？',
+                      '将保存 ${rows.length} 条记录。消息可能包含敏感信息，请确认保存位置安全。',
+                      confirm: true,
+                    ) ==
+                    null)
+                  return;
                 await d.exportDocument(
                   widget.socket ? 'messages.json' : 'events.json',
                   pretty(rows),

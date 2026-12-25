@@ -10,9 +10,9 @@ jobs:
         include:
           - {os: ubuntu-latest, target: linux, output: build/linux/x64/release/bundle}
           - {os: windows-latest, target: windows, output: build/windows/x64/runner/Release}
-          - {os: macos-latest, target: macos, output: build/macos/Build/Products/Release}
+          - {os: macos-15, target: macos, output: build/macos/Build/Products/Release}
           - {os: ubuntu-latest, target: apk, output: build/app/outputs/flutter-apk/app-release.apk}
-          - {os: macos-latest, target: ios, output: build/ios/iphoneos/Runner.app}
+          - {os: macos-15, target: ios, output: build/ios/iphoneos/Runner.app}
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -29,6 +29,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.4'
@@ -45,7 +46,16 @@ jobs:
           xvfb-run -a dart test/live.dart
       - if: matrix.target == 'ios'
         run: flutter build ios --no-codesign --release --no-pub
-      - if: matrix.target != 'ios'
+      - if: matrix.target == 'apk'
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release --no-pub 2>&1 | tee "$RUNNER_TEMP/android.log"; then exit 0; fi
+            grep -Eq '429|Too Many Requests|timed out|502 Bad Gateway|503 Service Unavailable' "$RUNNER_TEMP/android.log" || exit 1
+            if [[ $attempt -lt 3 ]]; then sleep $((attempt*30)); fi
+          done
+          exit 1
+        shell: bash
+      - if: matrix.target != 'ios' && matrix.target != 'apk'
         run: flutter build ${{ matrix.target }} --release --no-pub
       - if: runner.os != 'Windows'
         run: tar -czf polar-${{ matrix.target }}.tar.gz -C "$(dirname '${{ matrix.output }}')" "$(basename '${{ matrix.output }}')"
