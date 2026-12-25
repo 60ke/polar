@@ -1,3 +1,6 @@
+import 'dart:isolate';
+import 'snippet_targets.dart';
+import 'snippets.dart';
 import 'events.dart';
 import 'difference.dart';
 import 'trust.dart';
@@ -16,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core.dart';
 import 'capture.dart';
 part 'screens.dart';
+part 'code_panel.dart';
 part 'editor.dart';
 part 'library.dart';
 part 'inspector.dart';
@@ -99,6 +103,9 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   String wsFormat = 'Text';
   bool compactJson = false;
   int section = 0, sub = 0, responseTab = 0, version = 0;
+  bool showingCode = false;
+  String snippetTarget = 'Python · Requests';
+  int snippetIndent = 2;
   bool ai = true, busy = false, thinking = false, mobile = false;
   bool get dark => cfg['systemTheme'] == true
       ? WidgetsBinding.instance.platformDispatcher.platformBrightness ==
@@ -786,8 +793,12 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
                             if (ai && w >= 1040) ...[
                               VerticalDivider(width: 1, color: line),
                               SizedBox(
-                                width: (w * .19).clamp(226, 300),
-                                child: assistantPanel(),
+                                width: showingCode && page == '编辑'
+                                    ? (w * .29).clamp(300, 480)
+                                    : (w * .19).clamp(226, 300),
+                                child: showingCode && page == '编辑'
+                                    ? codePanel(current)
+                                    : assistantPanel(),
                               ),
                             ],
                           ],

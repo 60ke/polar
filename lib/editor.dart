@@ -25,7 +25,13 @@ extension Editor on Desk {
                 notice('已保存');
               }
             }, icon: Icons.save_outlined),
-            btn('复制 cURL', () => copy(asCurl(r)), icon: Icons.code),
+            btn(
+              '代码',
+              () => openCode(r),
+              icon: Icons.code,
+              active: showingCode && ai && width >= 1040,
+            ),
+            btn('复制 cURL', () => copy(asCurl(r))),
           ]),
           Row(
             children: [
@@ -1172,6 +1178,7 @@ extension Editor on Desk {
             }, icon: Icons.arrow_back),
             if (selected['method'] != 'CONNECT') ...[
               btn('转为请求', () => open(draft(selected)), fill: blue),
+              btn('代码', () => openCode(selected), icon: Icons.code),
               btn('复制 cURL', () => copy(asCurl(selected))),
             ],
           ]),
@@ -1321,7 +1328,8 @@ extension Editor on Desk {
             if (selected['method'] != 'CONNECT')
               btn('转为请求', () => open(draft(selected)), fill: blue),
             if (selected['method'] != 'CONNECT')
-              btn('复制 cURL', () => copy(asCurl(selected))),
+              btn('代码', () => openCode(selected), icon: Icons.code),
+            btn('复制 cURL', () => copy(asCurl(selected))),
             txt(selected['url']),
           ]),
           Expanded(child: response(selected)),

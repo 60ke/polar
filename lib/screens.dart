@@ -420,6 +420,8 @@ extension Screens on Desk {
             const Icon(Icons.auto_awesome_outlined, color: orange, size: 19),
             const SizedBox(width: 7),
             Expanded(child: txt('Polar AI', bold: true, size: 16)),
+            if (page == '编辑')
+              btn('', () => openCode(current), icon: Icons.code, tip: '生成代码'),
             btn(
               '',
               () {

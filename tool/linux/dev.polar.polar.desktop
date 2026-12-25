@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Polar
+Comment=HTTP and WebSocket client
+Comment[zh_CN]=HTTP 与 WebSocket 调试工具
+Exec=/usr/bin/polar
+Icon=dev.polar.polar
+Terminal=false
+Categories=Development;
+StartupWMClass=Dev.polar.polar

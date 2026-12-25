@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, target: linux, output: build/linux/x64/release/bundle}
+          - {os: ubuntu-24.04, target: linux, output: build/dist}
           - {os: windows-latest, target: windows, output: build/windows/x64/runner/Release}
           - {os: macos-15-intel, target: macos, output: build/macos/Build/Products/Release}
           - {os: ubuntu-latest, target: apk, output: build/app/outputs/flutter-apk/app-release.apk}
@@ -20,10 +20,15 @@ jobs:
       - uses: actions/checkout@v4
       - if: matrix.target == 'linux'
         run: |
-          if ! (pkg-config --exists gtk+-3.0 && command -v ninja cmake clang xvfb-run); then
+          if ! (pkg-config --exists gtk+-3.0 && command -v ninja cmake clang xvfb-run rpmkeys rpmbuild xdotool desktop-file-validate cpio zip); then
             sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update
-            sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb xauth
+            sudo apt-get install -y --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb xauth rpm xdotool desktop-file-utils cpio zip
           fi
+      - if: matrix.target == 'linux'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
       - if: matrix.target == 'apk'
         uses: actions/setup-java@v4
         with:
@@ -57,10 +62,14 @@ jobs:
         shell: bash
       - if: matrix.target != 'ios' && matrix.target != 'apk'
         run: flutter build ${{ matrix.target }} --release --no-pub
-      - if: runner.os != 'Windows'
+      - if: matrix.target == 'linux'
+        run: |
+          tool/linux/package.sh
+          xvfb-run -a tool/linux/check.sh
+      - if: runner.os == 'macOS' || matrix.target == 'apk'
         run: tar -czf polar-${{ matrix.target }}.tar.gz -C "$(dirname '${{ matrix.output }}')" "$(basename '${{ matrix.output }}')"
       - uses: actions/upload-artifact@v4
         with:
           name: polar-${{ matrix.target }}
-          path: ${{ runner.os == 'Windows' && matrix.output || format('polar-{0}.tar.gz', matrix.target) }}
+          path: ${{ (runner.os == 'Windows' || matrix.target == 'linux') && matrix.output || format('polar-{0}.tar.gz', matrix.target) }}
           if-no-files-found: error

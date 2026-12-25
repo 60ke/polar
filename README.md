@@ -60,3 +60,19 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 ## 可选的真实模型测试
 
 通过安全的环境变量注入 POLAR_TEST_ENDPOINT、POLAR_TEST_MODEL 和 POLAR_TEST_KEY，运行 `dart test/responses_live.dart`。测试仅向所选模型发送固定示例，检查创建、保存与改名的预演结果。HTTP 会明文传输密钥，建议优先使用 HTTPS。公共 CI 不依赖真实密钥。
+
+## 多语言代码生成
+
+新建页粘贴 cURL，进入编辑器后选择「代码」。宽屏与 Polar AI 共用右栏，窄屏和抓包详情使用弹窗。选择客户端和缩进后复制代码。生成不会发送请求、调用 AI 或执行脚本。请求中手写的认证信息会出现在代码中，请在分享或运行前检查。环境变量保留模板，附件使用 SELECT_FILE 占位，实际支持情况取决于目标客户端。不要直接运行来自未知来源的请求生成的代码。
+
+使用 [Postman Code Generators 2.1.1](https://github.com/postmanlabs/postman-code-generators) 的 35 种输出组合。生成器通过 QuickJS 本地运行。assets/snippets.js 为浏览器适配后打包压缩的依赖，许可证见 assets/snippets.LICENSE.txt。Flutter 构建需 Git 和 CMake，dart_qjs 构建钩子会下载 quickjs-ng。用户无需安装 Node。更新生成器时在 tool/codegen 运行 npm ci 和 npm run build，然后在项目根目录运行 flutter test test/snippets_test.dart。
+
+## Linux x86_64 安装与打包
+
+从 Actions 下载 polar-linux 并解压，进入版本目录运行 `sha256sum -c SHA256SUMS` 核对文件。三种格式任选其一，建议使用带 GTK 3 和 glibc 2.38 或更高版本的现代 Linux 桌面。
+
+- 单文件版运行 `chmod +x Polar-0.4.1-linux-x86_64 && ./Polar-0.4.1-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
+- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.1-1_amd64.deb`。
+- Fedora 运行 `sudo dnf install ./polar-0.4.1-1.x86_64.rpm`。
+
+安装后可从应用菜单或终端运行 `polar`。打包需 Go 1.23+、zip、dpkg-deb 和 rpmbuild。先构建 Flutter Linux release，运行 `tool/linux/package.sh`，产物位于 build/dist/版本号。用 `xvfb-run -a tool/linux/check.sh` 校验并启动三种产物，测试还需要 xdotool、desktop-file-utils、rpm2cpio 和 cpio。
