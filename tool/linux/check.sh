@@ -15,7 +15,9 @@ rpmkeys --dbpath "$tmp/db" --checksig polar-*.rpm
 if rpm --dbpath "$tmp/db" -qpR polar-*.rpm | grep -E '^lib(flutter_linux_gtk|file_selector_linux_plugin)\.so'; then
   echo 'Unexpected external dependency on a bundled library' >&2; exit 1
 fi
-rpm2cpio polar-*.rpm | (cd "$tmp/rpm"; cpio -id --quiet)
+# cpio may close a pipe at TRAILER!!! before rpm2cpio writes padding (SIGPIPE).
+rpm2cpio polar-*.rpm > "$tmp/package.cpio"
+(cd "$tmp/rpm"; cpio -id --quiet < "$tmp/package.cpio")
 for root in "$tmp/deb" "$tmp/rpm"; do
  desktop-file-validate "$root/usr/share/applications/dev.polar.polar.desktop"
  test -x "$root/usr/bin/polar"
