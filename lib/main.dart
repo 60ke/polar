@@ -1001,6 +1001,16 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
                 LogicalKeyboardKey.enter,
                 control: true,
               ): () {
+                // Let the IME commit the current preedit before any shortcut
+                // creates or sends a request, including from the JSON editor.
+                final editor = FocusManager.instance.primaryFocus?.context
+                    ?.findAncestorStateOfType<EditableTextState>();
+                final value = editor?.widget.controller.value;
+                if (value != null &&
+                    value.isComposingRangeValid &&
+                    !value.composing.isCollapsed) {
+                  return;
+                }
                 if (chatFocus.hasFocus) {
                   generate(chat);
                 } else if (page == '编辑') {

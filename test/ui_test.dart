@@ -59,6 +59,32 @@ void main() {
     }
     await t.pumpWidget(const SizedBox());
   });
+  testWidgets('Ctrl Enter during IME preedit does not create a draft', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1440, 900);
+    await t.pumpWidget(const Polar());
+    await t.pumpAndSettle();
+    final d = t.state<Desk>(find.byType(Polar));
+    d.chatFocus.requestFocus();
+    await t.pumpAndSettle();
+    d.chat.value = const TextEditingValue(
+      text: 'https://example.test/chakan',
+      selection: TextSelection.collapsed(offset: 27),
+      composing: TextRange(start: 21, end: 27),
+    );
+    final before = d.tabs.length;
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(d.tabs.length, before);
+    expect(d.chat.text, endsWith('chakan'));
+    expect(d.history, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Ctrl Enter in chat opens draft without sending HTTP', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1440, 900);
