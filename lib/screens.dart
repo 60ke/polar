@@ -567,23 +567,7 @@ extension Screens on Desk {
                     '描述要创建的请求，或粘贴 cURL',
                     controller: prompt,
                     lines: 2,
-                    changed: (v) {
-                      final delta = v.length - promptLength;
-                      promptLength = v.length;
-                      if (isCurlCommand(v) && delta > 6) {
-                        try {
-                          final r = curl(v);
-                          if (r['url'].startsWith('http') ||
-                              r['url'].startsWith('{{')) {
-                            open(r);
-                            prompt.clear();
-                            promptLength = 0;
-                          }
-                        } on FormatException catch (e) {
-                          notice(e.message);
-                        }
-                      }
-                    },
+                    changed: promptChanged,
                   ),
                 ),
                 btn(

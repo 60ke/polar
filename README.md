@@ -71,9 +71,9 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 
 从 Actions 下载 polar-linux 并解压，进入版本目录运行 `sha256sum -c SHA256SUMS` 核对文件。三种格式任选其一，建议使用带 GTK 3 和 glibc 2.38 或更高版本的现代 Linux 桌面。
 
-- 单文件版运行 `chmod +x Polar-0.4.3-linux-x86_64 && ./Polar-0.4.3-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
-- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.3-1_amd64.deb`。
-- Fedora 运行 `sudo dnf install ./polar-0.4.3-1.x86_64.rpm`。
+- 单文件版运行 `chmod +x Polar-0.4.4-linux-x86_64 && ./Polar-0.4.4-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
+- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.4-1_amd64.deb`。
+- Fedora 运行 `sudo dnf install ./polar-0.4.4-1.x86_64.rpm`。
 
 安装后可从应用菜单或终端运行 `polar`。打包需 Go 1.23+、zip、dpkg-deb 和 rpmbuild。先构建 Flutter Linux release，运行 `tool/linux/package.sh`，产物位于 build/dist/版本号。用 `xvfb-run -a tool/linux/check.sh` 校验并启动三种产物，测试还需要 xdotool、desktop-file-utils、rpm2cpio 和 cpio。
 

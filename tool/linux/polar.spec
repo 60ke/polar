@@ -22,4 +22,6 @@ cp -a "%{source_root}/." "%{buildroot}/"
 /opt/polar
 /usr/bin/polar
 /usr/share/applications/dev.polar.polar.desktop
-/usr/share/pixmaps/dev.polar.polar.png
+/usr/share/icons/hicolor/scalable/apps/dev.polar.polar*.svg
+/usr/share/icons/hicolor/256x256/apps/dev.polar.polar*.png
+/usr/share/pixmaps/dev.polar.polar-bear-v2.png

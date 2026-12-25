@@ -19,7 +19,13 @@ rpm2cpio polar-*.rpm | (cd "$tmp/rpm"; cpio -id --quiet)
 for root in "$tmp/deb" "$tmp/rpm"; do
  desktop-file-validate "$root/usr/share/applications/dev.polar.polar.desktop"
  test -x "$root/usr/bin/polar"
- test -s "$root/usr/share/pixmaps/dev.polar.polar.png"
+ desktop="$root/usr/share/applications/dev.polar.polar.desktop"
+ name=$(sed -n 's/^Icon=//p' "$desktop")
+ test "$name" = dev.polar.polar-bear-v2
+ for icon in "$name" dev.polar.polar; do
+   cmp "$root/usr/share/icons/hicolor/scalable/apps/$icon.svg" ../../../assets/polar.svg
+   cmp "$root/usr/share/icons/hicolor/256x256/apps/$icon.png" "$root/opt/polar/data/flutter_assets/assets/bear.png"
+ done
 done
 diff -qr "$tmp/deb/opt" "$tmp/rpm/opt"
 for exe in "$PWD"/Polar-*-linux-x86_64 "$tmp/deb/usr/bin/polar" "$tmp/rpm/usr/bin/polar"; do

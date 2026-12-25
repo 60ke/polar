@@ -18,7 +18,14 @@ test -s "$app/lib/libflutter_qjs_plugin.so"
 test -s "$app/data/flutter_assets/assets/snippets.js"
 ln -s ../../opt/polar/polar "$root/usr/bin/polar"
 install -Dm644 tool/linux/dev.polar.polar.desktop "$root/usr/share/applications/dev.polar.polar.desktop"
-install -Dm644 assets/bear.png "$root/usr/share/pixmaps/dev.polar.polar.png"
+# Wayland shells resolve the desktop entry by app ID, independently of GTK.
+# A distinct name avoids reusing the old opaque icon from the desktop cache.
+icons="$root/usr/share/icons/hicolor"
+install -Dm644 assets/bear.png "$root/usr/share/pixmaps/dev.polar.polar-bear-v2.png"
+install -Dm644 assets/polar.svg "$icons/scalable/apps/dev.polar.polar-bear-v2.svg"
+install -Dm644 assets/bear.png "$icons/256x256/apps/dev.polar.polar-bear-v2.png"
+ln -s dev.polar.polar-bear-v2.svg "$icons/scalable/apps/dev.polar.polar.svg"
+ln -s dev.polar.polar-bear-v2.png "$icons/256x256/apps/dev.polar.polar.png"
 
 (cd "$app"; zip -q -r "$tmp/bundle.zip" polar data lib)
 cp tool/linux/portable.go "$tmp/"

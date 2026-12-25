@@ -61,6 +61,11 @@ bool isCurlCommand(String text) =>
     RegExp(r'^\s*curl(?:\.exe)?(?:\s|$)', caseSensitive: false).hasMatch(text);
 
 J curl(String raw) {
+  // Single-line text fields remove the LF in a pasted shell continuation.
+  if (!raw.contains('\n')) {
+    raw = raw.replaceAll(RegExp(r'''(?<=['"])[ \t]+\\[ \t]+(?=-)'''), ' ');
+  }
+  if (raw.trimRight().endsWith(r'\')) throw FormatException('cURL 续行未完成');
   // Rich text can escape continuation slashes, indentation and URL punctuation.
   final rich = RegExp(
     r'\\+[ \t]*\r?\n[ \t]*&#(?:x20|32);',
@@ -208,12 +213,16 @@ J curl(String raw) {
     } else if (v.startsWith('-')) {
       throw FormatException('暂不支持 $v');
     } else {
+      if (url.isNotEmpty) throw FormatException('请检查 cURL 中的参数或多个 URL');
       url = v;
     }
   }
   if (cookies.isNotEmpty) h['Cookie'] = cookies.join('; ');
   url = url.replaceFirst(r'\://', '://');
   if (url.isEmpty) throw FormatException('缺少 URL');
+  if (!RegExp(r'^(?:https?://|\{\{)', caseSensitive: false).hasMatch(url)) {
+    throw FormatException('请检查 cURL 中的 URL 或换行符');
+  }
   if (method.isNotEmpty && !verbs.contains(method))
     throw FormatException('不支持该请求方法');
   if (mode == 'raw' &&
@@ -324,11 +333,64 @@ Future<J> send(
   }
 }
 
+List<J> decodePlan(String text) {
+  var raw = text.trim();
+  final blocks = RegExp(
+    r'```(?:json|bash|shell|sh|curl|zsh|text)?[ \t]*\r?\n([\s\S]*?)```',
+    caseSensitive: false,
+  ).allMatches(raw).toList();
+  if (blocks.length == 1) raw = blocks.single[1]!.trim();
+  if (isCurlCommand(raw))
+    return [
+      {'op': 'create', ...curl(raw)},
+    ];
+  dynamic data;
+  try {
+    data = jsonDecode(raw);
+  } on FormatException {
+    throw FormatException('模型未返回可导入的 cURL 或操作 JSON，请重试');
+  }
+  if (data is J) {
+    if (data['op'] is String) {
+      data = [data];
+    } else if (data['actions'] is List) {
+      data = data['actions'];
+    } else if (data['curl'] is String && isCurlCommand(data['curl'])) {
+      return [
+        {'op': 'create', ...curl(data['curl'])},
+      ];
+    } else if (data['url'] is String && data['method'] is String) {
+      data = [
+        {...data, 'op': 'create'},
+      ];
+    }
+  }
+  if (data is! List ||
+      data.isEmpty ||
+      data.length > 30 ||
+      data.any((e) => e is! J || e['op'] is! String)) {
+    throw FormatException('模型应返回 1–30 个有效操作');
+  }
+  return List<J>.from(data);
+}
+
 Future<List<J>> plan(String prompt, J config, String key, J current) async {
   if (isCurlCommand(prompt) || RegExp('^https?://').hasMatch(prompt))
     return [
       {'op': 'create', ...curl(prompt)},
     ];
+  // Only create a draft for a simple public-IP lookup. Never send it here.
+  if (RegExp(
+    r'^(?:请|帮我|给我|我想|用|生成|做|创建|写|一个|一条|个|查询|查|获取|查看|当前|我的|本机|本地|的|curl|http|get|请求|命令|接口|地址|[，,：: ])*(?:公网|外网)\s*ip(?:地址|的|curl|http|get|请求|命令|接口|[ 。？！!?])*$',
+    caseSensitive: false,
+  ).hasMatch(prompt.trim())) {
+    return [
+      {
+        'op': 'create',
+        ...req('https://api.ipify.org?format=json', name: '查询当前公网 IP'),
+      },
+    ];
+  }
   final url = RegExp(r'https?://[^\s，。]+').firstMatch(prompt)?.group(0);
   final rename = RegExp(
     r'(?:将|把)?(?:环境)?\s*(\S+?)\s*(?:环境)?(?:重命名为|改名为|改为)\s*(\S+)$',
@@ -365,7 +427,7 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
     throw FormatException('请检查模型服务地址');
   final claude = config['provider'] == 'Claude';
   final instruction =
-      '你是 Polar。只输出 JSON 数组，每项 op 可用 create/update (name method url headers body字符串 group 可选 bodyType 为 raw/none/form-data/x-www-form-urlencoded 和 fields 数组每项 key,value 字符串，不得读取文件)，renameEnv 或 renameGroup (from,to)，setEnv(name,values对象)，switchEnv(name)，save，send，open(page为集合/环境/历史/抓包/设置/新建请求)，select(name选中集合里的请求)，setQuery(values对象，仅修改指定的查询参数)，favorite(name)，setTheme(dark布尔)，startCapture(url仅限用户明确提供的浏览器地址)，stopCapture，useCapture(index从0开始最新)，deleteRequest(name)，reply(text)。还可 cloneEnv(from,to)，deleteEnv(name)，removeVar(name,key)，renameVar(name,key,to)，enableVar(name,key,enabled布尔)，setHeaders(values)，removeHeader(key)，removeQuery(key)，importCurl(text)，switchTab/closeTab/openHistory(index)。历史按最新在前，索引均从 0 开始。支持 moveRequest/duplicateRequest(name,group,toName或toGroup)。以下只可独立执行 runGroup(group)，connectSocket(url)，sendSocket(text)，disconnectSocket，startProxy(hosts为逗号分隔的授权主机,port整数)，selectStream，pauseCapture(paused布尔)，filterCapture(text)，compare(left,right历史索引)，configure(section为通用/AI 服务/数据管理/网络与证书)，prepareSocket(url,text)，exportHar，exportCollection，backup，restoreBackup。其他本地操作可连续执行。生成请求不要自动发送。当前请求元数据 ${jsonEncode(current)}。用户指令 $prompt';
+      '你是 Polar。只输出 JSON 数组，每项 op 可用 create/update (name method url headers body字符串 group 可选 bodyType 为 raw/none/form-data/x-www-form-urlencoded 和 fields 数组每项 key,value 字符串，不得读取文件)，renameEnv 或 renameGroup (from,to)，setEnv(name,values对象)，switchEnv(name)，save，send，open(page为集合/环境/历史/抓包/设置/新建请求)，select(name选中集合里的请求)，setQuery(values对象，仅修改指定的查询参数)，favorite(name)，setTheme(dark布尔)，startCapture(url仅限用户明确提供的浏览器地址)，stopCapture，useCapture(index从0开始最新)，deleteRequest(name)，reply(text)。还可 cloneEnv(from,to)，deleteEnv(name)，removeVar(name,key)，renameVar(name,key,to)，enableVar(name,key,enabled布尔)，setHeaders(values)，removeHeader(key)，removeQuery(key)，importCurl(text)，switchTab/closeTab/openHistory(index)。历史按最新在前，索引均从 0 开始。支持 moveRequest/duplicateRequest(name,group,toName或toGroup)。以下只可独立执行 runGroup(group)，connectSocket(url)，sendSocket(text)，disconnectSocket，startProxy(hosts为逗号分隔的授权主机,port整数)，selectStream，pauseCapture(paused布尔)，filterCapture(text)，compare(left,right历史索引)，configure(section为通用/AI 服务/数据管理/网络与证书)，prepareSocket(url,text)，exportHar，exportCollection，backup，restoreBackup。其他本地操作可连续执行。生成请求不要自动发送。只需创建时返回 [{"op":"create","method":"GET","url":"https://example.org"}] 这种格式，不要解释或添加 Markdown。当前请求元数据 ${jsonEncode(current)}。用户指令 $prompt';
   final r = await send(
     req(
       endpoint.toString(),
@@ -423,25 +485,7 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
               .map((p) => p['text'] as String)
               .join()
         : j['choices'][0]['message']['content'];
-    result = result
-        .trim()
-        .replaceFirst(
-          RegExp(r'^\x60{3}(json|bash|sh)?\s*', caseSensitive: false),
-          '',
-        )
-        .replaceFirst(RegExp(r'\x60{3}$'), '')
-        .trim();
-    if (isCurlCommand(result))
-      return [
-        {'op': 'create', ...curl(result)},
-      ];
-    final decoded = jsonDecode(result);
-    if (decoded is! List ||
-        decoded.isEmpty ||
-        decoded.length > 30 ||
-        decoded.any((e) => e is! J || e['op'] is! String))
-      throw FormatException('模型应返回 1–30 个有效操作');
-    return List<J>.from(decoded);
+    return decodePlan(result);
   } on FormatException catch (e) {
     if (e.source == null) rethrow;
     throw FormatException('模型没有返回有效的操作 JSON');

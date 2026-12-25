@@ -48,6 +48,16 @@ extension Editor on Desk {
                           'https://',
                           controller: address,
                           changed: (v) {
+                            if (isCurlCommand(v) && v.length > 6) {
+                              try {
+                                final imported = curl(v);
+                                open(imported);
+                              } on FormatException catch (e) {
+                                address.text = r['url'];
+                                notice(e.message);
+                              }
+                              return;
+                            }
                             r['url'] = v;
                             refresh();
                           },
@@ -402,7 +412,14 @@ extension Editor on Desk {
               ? eventRows(r, raw)
               : raw == '' && responseTab == 0
               ? Center(
-                  child: txt(busy ? '等待响应…' : '发送请求后在这里查看响应', color: muted),
+                  child: txt(
+                    busy
+                        ? '等待响应…'
+                        : s != 0
+                        ? '响应体为空（0 B）'
+                        : '发送请求后在这里查看响应',
+                    color: muted,
+                  ),
                 )
               : text.length > 100000
               ? ListView.builder(

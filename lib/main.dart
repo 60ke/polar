@@ -62,6 +62,38 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   double width = 0;
   final uploads = Expando<Map<int, Upload>>();
   int promptLength = 0;
+  Timer? pendingPaste;
+
+  void promptChanged(String value) {
+    final delta = value.length - promptLength;
+    promptLength = value.length;
+    final continuing = pendingPaste?.isActive ?? false;
+    pendingPaste?.cancel();
+    if (!isCurlCommand(value) || (!continuing && delta <= 6)) return;
+    // Some clipboard/IME implementations deliver multiline text in chunks.
+    pendingPaste = Timer(const Duration(milliseconds: 100), () {
+      if (!mounted || page != '新建请求' || prompt.text != value || thinking)
+        return;
+      if (value.trimRight().endsWith(r'\')) return;
+      try {
+        final request = curl(value);
+        open(request);
+        prompt.clear();
+        promptLength = 0;
+      } on FormatException catch (e) {
+        notice(e.message);
+      }
+    });
+  }
+
+  int initialTab(J request) {
+    if (kind(request) != 'none') return 3;
+    if (!request['url'].toString().contains('?') &&
+        (request['headers'] as Map).isNotEmpty)
+      return 2;
+    return 0;
+  }
+
   final wsUrl = TextEditingController(text: 'wss://'),
       prompt = TextEditingController(),
       chat = TextEditingController(),
@@ -180,6 +212,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    pendingPaste?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
     flush();
@@ -283,7 +316,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
     current = state['index'] < 0 ? req('') : tabs[state['index']];
     address.text = current['url'];
     version++;
-    sub = kind(current) != 'none' ? 3 : 0;
+    sub = initialTab(current);
     go(state['page']);
   }
 
@@ -298,6 +331,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
   }
 
   void go(String p) {
+    pendingPaste?.cancel();
     responseTab = 0;
     marked.clear();
     revealed = null;
@@ -319,7 +353,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
       tabs.add(current);
     }
     address.text = current['url'];
-    sub = kind(current) != 'none' ? 3 : 0;
+    sub = initialTab(current);
     responseTab = 0;
     version++;
     go('编辑');
@@ -452,6 +486,7 @@ class Desk extends State<Polar> with WidgetsBindingObserver {
 
   Future<void> generate(TextEditingController c) async {
     final q = c.text.trim();
+    pendingPaste?.cancel();
     promptLength = 0;
     if (q == '' || thinking) return;
     thinking = true;
