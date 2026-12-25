@@ -34,7 +34,7 @@ Dart 集成测试使用本地 HTTP、SSE、WebSocket、模型协议模拟服务�
 
 ## AI 操作
 
-在设置的 AI 服务页输入完整接口地址、模型 ID 和本次会话密钥。支持 Responses、OpenAI 兼容、Claude 和 Ollama 的 OpenAI 兼容接口。模型需能按提示返回 JSON 操作数组。未配置模型时支持 cURL、URL、带明确网址的简单指令和部分环境改名指令。
+在设置的 AI 服务页输入完整接口地址、模型 ID 和本次会话密钥。支持 Responses、OpenAI 兼容、Claude 和 Ollama 的 OpenAI 兼容接口。配置模型后，自然语言指令由模型生成操作，支持 JSON 操作数组和单条 cURL。直接粘贴 cURL 或 URL 时在本地解析。未配置模型时支持 cURL、URL、带明确网址的简单指令和部分环境改名指令。
 
 可尝试“创建 GET https://example.org 并保存到演示集合”“把当前请求的 pageSize 改为 50”“复制 dev 环境为 qa 并切换过去”。模型默认只能使用已开启的操作类别。请求发送、删除、抓包和文件操作需手动授权。可逐项审查操作，发送请求和打开独立浏览器另有确认。撤销仅覆盖最近一次本地修改，不会撤回网络或文件操作。AI 无法指定文件路径、执行 shell、修改自己的权限或获取本机密钥。
 
@@ -71,9 +71,9 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 
 从 Actions 下载 polar-linux 并解压，进入版本目录运行 `sha256sum -c SHA256SUMS` 核对文件。三种格式任选其一，建议使用带 GTK 3 和 glibc 2.38 或更高版本的现代 Linux 桌面。
 
-- 单文件版运行 `chmod +x Polar-0.4.4-linux-x86_64 && ./Polar-0.4.4-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
-- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.4-1_amd64.deb`。
-- Fedora 运行 `sudo dnf install ./polar-0.4.4-1.x86_64.rpm`。
+- 单文件版运行 `chmod +x Polar-0.4.5-linux-x86_64 && ./Polar-0.4.5-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
+- Debian / Ubuntu 运行 `sudo apt install ./polar_0.4.5-1_amd64.deb`。
+- Fedora 运行 `sudo dnf install ./polar-0.4.5-1.x86_64.rpm`。
 
 安装后可从应用菜单或终端运行 `polar`。打包需 Go 1.23+、zip、dpkg-deb 和 rpmbuild。先构建 Flutter Linux release，运行 `tool/linux/package.sh`，产物位于 build/dist/版本号。用 `xvfb-run -a tool/linux/check.sh` 校验并启动三种产物，测试还需要 xdotool、desktop-file-utils、rpm2cpio 和 cpio。
 

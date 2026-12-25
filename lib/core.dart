@@ -379,18 +379,6 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
     return [
       {'op': 'create', ...curl(prompt)},
     ];
-  // Only create a draft for a simple public-IP lookup. Never send it here.
-  if (RegExp(
-    r'^(?:请|帮我|给我|我想|用|生成|做|创建|写|一个|一条|个|查询|查|获取|查看|当前|我的|本机|本地|的|curl|http|get|请求|命令|接口|地址|[，,：: ])*(?:公网|外网)\s*ip(?:地址|的|curl|http|get|请求|命令|接口|[ 。？！!?])*$',
-    caseSensitive: false,
-  ).hasMatch(prompt.trim())) {
-    return [
-      {
-        'op': 'create',
-        ...req('https://api.ipify.org?format=json', name: '查询当前公网 IP'),
-      },
-    ];
-  }
   final url = RegExp(r'https?://[^\s，。]+').firstMatch(prompt)?.group(0);
   final rename = RegExp(
     r'(?:将|把)?(?:环境)?\s*(\S+?)\s*(?:环境)?(?:重命名为|改名为|改为)\s*(\S+)$',
@@ -427,7 +415,7 @@ Future<List<J>> plan(String prompt, J config, String key, J current) async {
     throw FormatException('请检查模型服务地址');
   final claude = config['provider'] == 'Claude';
   final instruction =
-      '你是 Polar。只输出 JSON 数组，每项 op 可用 create/update (name method url headers body字符串 group 可选 bodyType 为 raw/none/form-data/x-www-form-urlencoded 和 fields 数组每项 key,value 字符串，不得读取文件)，renameEnv 或 renameGroup (from,to)，setEnv(name,values对象)，switchEnv(name)，save，send，open(page为集合/环境/历史/抓包/设置/新建请求)，select(name选中集合里的请求)，setQuery(values对象，仅修改指定的查询参数)，favorite(name)，setTheme(dark布尔)，startCapture(url仅限用户明确提供的浏览器地址)，stopCapture，useCapture(index从0开始最新)，deleteRequest(name)，reply(text)。还可 cloneEnv(from,to)，deleteEnv(name)，removeVar(name,key)，renameVar(name,key,to)，enableVar(name,key,enabled布尔)，setHeaders(values)，removeHeader(key)，removeQuery(key)，importCurl(text)，switchTab/closeTab/openHistory(index)。历史按最新在前，索引均从 0 开始。支持 moveRequest/duplicateRequest(name,group,toName或toGroup)。以下只可独立执行 runGroup(group)，connectSocket(url)，sendSocket(text)，disconnectSocket，startProxy(hosts为逗号分隔的授权主机,port整数)，selectStream，pauseCapture(paused布尔)，filterCapture(text)，compare(left,right历史索引)，configure(section为通用/AI 服务/数据管理/网络与证书)，prepareSocket(url,text)，exportHar，exportCollection，backup，restoreBackup。其他本地操作可连续执行。生成请求不要自动发送。只需创建时返回 [{"op":"create","method":"GET","url":"https://example.org"}] 这种格式，不要解释或添加 Markdown。当前请求元数据 ${jsonEncode(current)}。用户指令 $prompt';
+      '你是 Polar。只输出 JSON 数组，每项 op 可用 create/update (name method url headers body字符串 group 可选 bodyType 为 raw/none/form-data/x-www-form-urlencoded 和 fields 数组每项 key,value 字符串，不得读取文件)，renameEnv 或 renameGroup (from,to)，setEnv(name,values对象)，switchEnv(name)，save，send，open(page为集合/环境/历史/抓包/设置/新建请求)，select(name选中集合里的请求)，setQuery(values对象，仅修改指定的查询参数)，favorite(name)，setTheme(dark布尔)，startCapture(url仅限用户明确提供的浏览器地址)，stopCapture，useCapture(index从0开始最新)，deleteRequest(name)，reply(text)。还可 cloneEnv(from,to)，deleteEnv(name)，removeVar(name,key)，renameVar(name,key,to)，enableVar(name,key,enabled布尔)，setHeaders(values)，removeHeader(key)，removeQuery(key)，importCurl(text)，switchTab/closeTab/openHistory(index)。历史按最新在前，索引均从 0 开始。支持 moveRequest/duplicateRequest(name,group,toName或toGroup)。以下只可独立执行 runGroup(group)，connectSocket(url)，sendSocket(text)，disconnectSocket，startProxy(hosts为逗号分隔的授权主机,port整数)，selectStream，pauseCapture(paused布尔)，filterCapture(text)，compare(left,right历史索引)，configure(section为通用/AI 服务/数据管理/网络与证书)，prepareSocket(url,text)，exportHar，exportCollection，backup，restoreBackup。其他本地操作可连续执行。用户要求生成 HTTP 请求或 cURL 时，直接返回 create 操作，必须提供 method、完整 url 和简短 name。保留指定的查询参数、请求头和请求体，headers 为字符串键值对象，body 为字符串。未指定网址的通用公开查询可以选择已知的公开服务，缺少私有接口信息则用 reply 询问。不要自动发送，不要解释或添加 Markdown。当前请求元数据 ${jsonEncode(current)}。用户指令 $prompt';
   final r = await send(
     req(
       endpoint.toString(),

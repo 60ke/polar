@@ -31,39 +31,41 @@ void main() {
     expect(desk.messages.toString(), isNot(contains('second==')));
     await t.pump(const Duration(milliseconds: 300));
   });
-  testWidgets('Split paste, URL bar and AI sidebar create complete drafts', (
-    t,
-  ) async {
-    t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(1440, 900);
-    await t.pumpWidget(const Polar());
-    await t.pumpAndSettle();
-    final d = t.state<Desk>(find.byType(Polar));
-    final field = find.byType(EditableText).at(1);
-    await t.enterText(field, browser.split(' \\').first);
-    await t.pump(const Duration(milliseconds: 40));
-    expect(d.page, '新建请求');
-    await t.enterText(field, browser);
-    await t.pumpAndSettle();
-    expect(d.current['method'], 'POST');
-    expect(d.sub, 2);
-    expect(find.text('添加请求头'), findsOneWidget);
-    final address = find.byWidgetPredicate(
-      (w) => w is EditableText && w.controller == d.address,
-    );
-    await t.enterText(address, browser.replaceFirst('getMenu', 'other'));
-    await t.pumpAndSettle();
-    expect(d.current['url'], endsWith('/other'));
-    expect(d.current['method'], 'POST');
-    expect(d.current['headers']['x-token'], 'demo.value==');
-    d.cfg['endpoint'] = 'invalid';
-    d.cfg['model'] = 'offline';
-    d.chat.text = '做一个获取当前公网ip的curl请求';
-    await t.tap(find.byTooltip('发送指令'));
-    await t.pumpAndSettle();
-    expect(d.current['url'], 'https://api.ipify.org?format=json');
-    expect(d.current['method'], 'GET');
-    expect(d.history, isEmpty);
-    await t.pump(const Duration(milliseconds: 300));
-  });
+  testWidgets(
+    'Split paste, URL bar and unconfigured AI sidebar preserve drafts',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1440, 900);
+      await t.pumpWidget(const Polar());
+      await t.pumpAndSettle();
+      final d = t.state<Desk>(find.byType(Polar));
+      final field = find.byType(EditableText).at(1);
+      await t.enterText(field, browser.split(' \\').first);
+      await t.pump(const Duration(milliseconds: 40));
+      expect(d.page, '新建请求');
+      await t.enterText(field, browser);
+      await t.pumpAndSettle();
+      expect(d.current['method'], 'POST');
+      expect(d.sub, 2);
+      expect(find.text('添加请求头'), findsOneWidget);
+      final address = find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller == d.address,
+      );
+      await t.enterText(address, browser.replaceFirst('getMenu', 'other'));
+      await t.pumpAndSettle();
+      expect(d.current['url'], endsWith('/other'));
+      expect(d.current['method'], 'POST');
+      expect(d.current['headers']['x-token'], 'demo.value==');
+      d.cfg['endpoint'] = 'invalid';
+      d.cfg['model'] = '';
+      d.chat.text = '做一个获取当前公网ip的curl请求';
+      await t.tap(find.byTooltip('发送指令'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('请在设置中配置 AI 模型'), findsOneWidget);
+      expect(d.current['url'], endsWith('/other'));
+      expect(d.current['method'], 'POST');
+      expect(d.history, isEmpty);
+      await t.pump(const Duration(milliseconds: 300));
+    },
+  );
 }
