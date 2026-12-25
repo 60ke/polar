@@ -390,19 +390,26 @@ extension Editor on Desk {
     final s = r['status'] ?? 0;
     final raw = r['response'] ?? '';
     final events = responseTab == 3 && page != '抓包' && r['stream'] == true;
-    final text = events
+    final String source = events || responseTab == 2
         ? raw
-        : responseTab == 3
-        ? pretty(r['headers'])
-        : responseTab == 4
-        ? pretty(r['body'])
-        : responseTab == 1
-        ? pretty(r['responseHeaders'] ?? {})
-        : responseTab == 2
-        ? raw
-        : raw.length > 100000
-        ? raw
-        : pretty(raw);
+        : switch (responseTab) {
+            3 => jsonEncode(r['headers'] ?? {}),
+            4 => r['body'] ?? '',
+            1 => jsonEncode(r['responseHeaders'] ?? {}),
+            _ => raw,
+          };
+    final formatted =
+        !events &&
+            responseTab != 2 &&
+            source.length <= 100000 &&
+            (source.trimLeft().startsWith('{') ||
+                source.trimLeft().startsWith('['))
+        ? formatJsonCode(source)
+        : null;
+    final text = formatted ?? source;
+    final folded = formatted == null ? text : foldValues(text);
+    final codeKey = (ObjectKey(r), responseTab, source);
+    final expanded = expandedJson == codeKey;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -427,6 +434,11 @@ extension Editor on Desk {
               color: s >= 400 ? Colors.red : green,
             ),
           btn('', () => copy(text), icon: Icons.copy_outlined, tip: '复制'),
+          if (folded != text)
+            btn(expanded ? '收起长值' : '展开长值', () {
+              expandedJson = expanded ? null : codeKey;
+              refresh();
+            }, color: blue),
         ]),
         Expanded(
           child: events
@@ -442,7 +454,7 @@ extension Editor on Desk {
                     color: muted,
                   ),
                 )
-              : text.length > 100000
+              : formatted == null && text.length > 100000
               ? ListView.builder(
                   itemCount: (text.length / 4096).ceil(),
                   itemBuilder: (ctx, i) => SelectableText(
@@ -458,35 +470,13 @@ extension Editor on Desk {
                   ),
                 )
               : SingleChildScrollView(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: SelectableText.rich(
-                      TextSpan(
-                        children: [
-                          for (final m in RegExp(
-                            r'"(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|[^"]+|"',
-                          ).allMatches(text))
-                            TextSpan(
-                              text: m[0],
-                              style: TextStyle(
-                                color: m[0]!.startsWith('"')
-                                    ? (m[0]!.endsWith(':')
-                                          ? Colors.redAccent
-                                          : dark
-                                          ? Colors.lightBlueAccent
-                                          : blue)
-                                    : ink,
-                              ),
-                            ),
-                        ],
-                      ),
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        height: 1.5,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
+                  key: ValueKey(codeKey),
+                  child: formatted != null
+                      ? JsonCode(expanded ? text : folded)
+                      : Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: SelectableText(text, style: codeStyle(dark)),
+                        ),
                 ),
         ),
       ],

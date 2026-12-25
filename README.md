@@ -1,4 +1,4 @@
-# Polar 0.5.0 · Flutter API 客户端
+# Polar 0.5.1 · Flutter API 客户端
 
 桌面端默认展开右侧 Polar AI。首页支持自然语言生成、粘贴完整 cURL 自动导入、直接新建 HTTP 请求、WebSocket 和浏览器抓包。生成后使用常规编辑器，生成或导入不会自动发出请求。窄屏下用底部导航切换请求、抓包、AI 和设置。
 
@@ -35,6 +35,10 @@ Dart 集成测试使用本地 HTTP、SSE、WebSocket、模型协议模拟服务�
 - 支持 raw、URL 编码表单、multipart 和二进制文件。附件最多 32 MiB。仅当前标签保留手动选取的文件内容，历史、导入及备份仅含文件名占位。导出的 cURL 文件占位符需要手动替换。
 - 集合可筛选、多选、批量移动、复制、导出与顺序运行。发送前检查请求清单，停止运行不会撤销已发送请求。变量支持初始值和当前值，发请求时使用当前值。变量可停用或标为保密，保密仅影响显示和脱敏导出。
 - 可为指定主机临时添加一张 PEM 信任证书，仅影响编辑器的 HTTPS 和 SSE，保留证书有效期和主机名检查，不改变系统或浏览器。
+
+## JSON 阅读与编辑
+
+JSON 请求体支持实时语法高亮和手动格式化。格式化保留原始数字写法、转义字符及同名字段。响应体中超过 120 个字符的字符串默认显示首尾预览，点击「展开长值」查看全部。工具栏复制始终保留完整值，「原始」显示服务返回的文本。为避免大响应阻塞界面，格式化后超过 5 万字符时隐藏行号，原文超过 10 万字符时使用分块查看。
 
 ## AI 操作
 
@@ -77,9 +81,9 @@ GitHub 为手动备份。填写已有私有仓库 owner/repo 以及只授予该�
 
 从 Actions 下载 polar-linux 并解压，进入版本目录运行 `sha256sum -c SHA256SUMS` 核对文件。三种格式任选其一，建议使用带 GTK 3 和 glibc 2.38 或更高版本的现代 Linux 桌面。
 
-- 单文件版运行 `chmod +x Polar-0.5.0-linux-x86_64 && ./Polar-0.5.0-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
-- Debian / Ubuntu 运行 `sudo apt install ./polar_0.5.0-1_amd64.deb`。
-- Fedora 运行 `sudo dnf install ./polar-0.5.0-1.x86_64.rpm`。
+- 单文件版运行 `chmod +x Polar-0.5.1-linux-x86_64 && ./Polar-0.5.1-linux-x86_64`。无需安装，运行时解包到独立的临时目录，正常退出自动清理。如果 /tmp 禁止执行，可指定允许执行的 TMPDIR。
+- Debian / Ubuntu 运行 `sudo apt install ./polar_0.5.1-1_amd64.deb`。
+- Fedora 运行 `sudo dnf install ./polar-0.5.1-1.x86_64.rpm`。
 
 安装后可从应用菜单或终端运行 `polar`。打包需 Go 1.23+、zip、dpkg-deb 和 rpmbuild。先构建 Flutter Linux release，运行 `tool/linux/package.sh`，产物位于 build/dist/版本号。用 `xvfb-run -a tool/linux/check.sh` 校验并启动三种产物，测试还需要 xdotool、desktop-file-utils、rpm2cpio 和 cpio。
 

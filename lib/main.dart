@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'json_code.dart';
 import 'agent.dart';
 import 'dart:isolate';
 import 'snippet_targets.dart';
@@ -48,6 +49,7 @@ class Polar extends StatefulWidget {
 }
 
 class Desk extends State<Polar> with WidgetsBindingObserver {
+  (ObjectKey, int, String)? expandedJson;
   final messenger = GlobalKey<ScaffoldMessengerState>(),
       nav = GlobalKey<NavigatorState>(),
       scaffold = GlobalKey<ScaffoldState>();

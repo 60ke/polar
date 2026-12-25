@@ -3,6 +3,13 @@ part of 'main.dart';
 extension BodyEditor on Desk {
   Widget bodyEditor(J r) {
     final mode = kind(r);
+    final mime =
+        (r['headers'] as Map).entries
+            .where((e) => e.key.toString().toLowerCase() == 'content-type')
+            .firstOrNull
+            ?.value
+            ?.toString() ??
+        'application/json';
     final files = uploads[r] ??= <int, Upload>{};
     final List rows = r['fields'] ?? [];
     void change(String next) {
@@ -74,7 +81,7 @@ extension BodyEditor on Desk {
         if (mode == 'raw') ...[
           tools([
             pick(
-              (r['headers']['Content-Type'] ?? 'application/json').toString(),
+              mime,
               [
                 'application/json',
                 'text/plain',
@@ -92,7 +99,9 @@ extension BodyEditor on Desk {
             btn(
               '格式化 JSON',
               () => guard(() async {
-                r['body'] = pretty(jsonDecode(r['body']));
+                r['body'] =
+                    formatJsonCode(r['body']) ??
+                    (throw FormatException('请检查 JSON 格式或内容大小'));
                 r['_revision'] = (r['_revision'] ?? 0) + 1;
                 refresh();
               }),
@@ -100,16 +109,25 @@ extension BodyEditor on Desk {
             ),
           ]),
           box(
-            input(
-              'JSON 或原始文本',
-              key: ValueKey(r['_revision'] ?? 0),
-              lines: null,
-              value: r['body'],
-              changed: (v) {
-                r['body'] = v;
-                refresh();
-              },
-            ),
+            mime.toLowerCase().contains('json')
+                ? JsonCode(
+                    r['body'],
+                    key: ObjectKey(r),
+                    onChanged: (value) {
+                      r['body'] = value;
+                      refresh();
+                    },
+                  )
+                : input(
+                    'JSON 或原始文本',
+                    key: ValueKey(r['_revision'] ?? 0),
+                    lines: null,
+                    value: r['body'],
+                    changed: (v) {
+                      r['body'] = v;
+                      refresh();
+                    },
+                  ),
           ),
         ],
         if (mode == 'binary' ||
